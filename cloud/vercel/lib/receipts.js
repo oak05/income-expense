@@ -4,6 +4,7 @@ import { config, HttpError } from "./server.js";
 import { ocrText } from "./ocr.js";
 import { HINT_CATEGORY_NAMES, parseReceiptText } from "./parser.js";
 import { rpc, storageRemove, storageUpload } from "./supabase.js";
+import { parseSlipQr, slipRefFromText } from "./slipqr.js";
 
 const MAX_RECEIPT_BYTES = 2.5 * 1024 * 1024; // Drive OCR works best under ~2 MB; the browser shrinks photos first
 const EXT = { "image/jpeg": "jpg", "image/png": "png", "application/pdf": "pdf" };
@@ -23,7 +24,10 @@ export function todayBangkok(now = Date.now()) {
     .format(new Date(now));
 }
 
-/** receipts.upload {name, data: base64} for the signed-in user -> the new draft (api_receipts_create's answer). */
+/**
+ * receipts.upload {name, data: base64, qr?} for the signed-in user -> the new draft (api_receipts_create's answer).
+ * `qr` is the text of a QR code the browser found in the picture; a bank slip's one gives its transaction reference.
+ */
 export async function uploadReceipt(user, params, cfg = config()) {
   const data = typeof params.data === "string" ? params.data : "";
   if (!data) throw new HttpError(400, "ไม่มีไฟล์");
@@ -49,6 +53,8 @@ export async function uploadReceipt(user, params, cfg = config()) {
   if (parsed.amount === null) flags.push("no_amount");
   else if (parsed.confidence === "low") flags.push("check_amount");
   if (parsed.date === null) flags.push("no_date");
+  const slip = parseSlipQr(typeof params.qr === "string" ? params.qr : "");
+  const slipRef = slip?.ref || slipRefFromText(text);
 
   try {
     return await rpc("api_receipts_create", {
@@ -56,7 +62,7 @@ export async function uploadReceipt(user, params, cfg = config()) {
       hint_names: HINT_CATEGORY_NAMES[parsed.category_hint] || [], storage_path: path, size: bytes.length, mime,
       original_name: typeof params.name === "string" ? params.name.slice(0, 200) : "",
       text_source: mime === "application/pdf" ? "drive-pdf" : "drive-ocr", confidence: parsed.confidence,
-      candidates: parsed.candidates || [], flags, error, ocr_text: text.slice(0, 4000),
+      candidates: parsed.candidates || [], flags, error, ocr_text: text.slice(0, 4000), slip_ref: slipRef,
     }, user.token, cfg);
   } catch (err) {
     try {

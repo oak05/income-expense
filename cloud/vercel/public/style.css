@@ -977,3 +977,8 @@ dialog .switch { white-space: normal; }
   .due-actions, .rec-actions { grid-column: auto; }
   .due-row, .rec-row { grid-template-columns: 40px minmax(0, 1fr) auto auto; }
 }
+
+/* ---------- receipts: duplicate slips and the paying account ---------- */
+.slip-flag.dup { background: var(--color-expense-soft); color: var(--color-expense); }
+.slip-flag.maybe { background: var(--color-warning-soft); color: var(--color-warning); }
+.tape-account { gap: var(--space-1); }

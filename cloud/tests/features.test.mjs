@@ -1,4 +1,5 @@
-// Accounts and transfers, recurring entries (migrations 0007–0008), in PGlite, called the way PostgREST calls them.
+// Accounts and transfers, recurring entries, duplicate slips (migrations 0007–0009),
+// in PGlite, called the way PostgREST calls them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createDb, createUser, callApi } from "../dev/pg.mjs";
@@ -230,4 +231,49 @@ test("recurring: deleting a category moves its series; B cannot touch A's series
   await rejects(callB("recurring.delete", { id: r.id }), 404);
   assert.equal((await callB("recurring.list")).length, 0);
   assert.equal(cats["expense:อื่นๆ"] > 0, true);
+});
+
+/* ---------- duplicate slips ---------- */
+
+let fileNo = 0;
+const draft = (call, userId, extra = {}) => call("receipts.create", {
+  merchant: "โอนเงิน", amount: 500, date: "2026-11-16", hint_names: [], storage_path: `${userId}/${++fileNo}.jpg`,
+  size: 1000, mime: "image/jpeg", original_name: "slip.jpg", text_source: "drive-ocr", confidence: "high",
+  candidates: [], flags: [], error: "", ocr_text: "", ...extra,
+});
+
+test("slips: the same reference is flagged, left out, and cannot be saved twice", async () => {
+  const { call, a, food } = await start();
+  const bank = await call("accounts.create", { name: "KBank" });
+  const first = await draft(call, a, { slip_ref: "0153-2012-4512abc" });
+  assert.deepEqual([first.slip_ref, first.included, first.duplicate, first.flags], ["015320124512ABC", true, null, []]);
+  const second = await draft(call, a, { slip_ref: "015320124512ABC" });
+  assert.deepEqual([second.included, second.flags, second.duplicate.reason], [false, ["duplicate"], "slip_pending"]);
+
+  const item = (r) => ({ id: r.id, amount: "500", date: "2026-11-16", category_id: food, merchant: "โอนเงิน" });
+  await rejects(call("receipts.commit", { items: [item(first), item(second)] }), 409, /บันทึกไปแล้ว/);
+  assert.equal((await call("transactions.list", {})).length, 0, "nothing written");
+
+  assert.deepEqual(await call("receipts.commit", { items: [item(first)], account_id: bank.id }), { saved: 1, total: 500 });
+  const tx = (await call("transactions.list", {}))[0];
+  assert.deepEqual([tx.slip_ref, tx.account_name], ["015320124512ABC", "KBank"]);
+  const pending = await call("receipts.list", {});
+  assert.equal(pending[0].duplicate.reason, "slip");
+  assert.equal(pending[0].duplicate.transaction_id, tx.id);
+  await rejects(call("receipts.commit", { items: [item(second)] }), 409, /16\/11\/2026/);
+
+  const third = await draft(call, a, { slip_ref: "015320124512ABC" });
+  assert.equal(third.included, false, "already in the book");
+  assert.equal((await draft(call, a, { slip_ref: "short" })).slip_ref, null, "not a plausible reference");
+});
+
+test("slips: same amount on the same day is only a hint; another user's slip is not a duplicate", async () => {
+  const { call, callB, a, b, add } = await start();
+  await add("expense", 500, "2026-11-16", { note: "ร้านกาแฟ" });
+  const d = await draft(call, a);
+  assert.deepEqual([d.included, d.duplicate.reason, d.duplicate.note], [true, "amount_date", "ร้านกาแฟ"]);
+  assert.equal((await draft(call, a, { amount: 501 })).duplicate, null);
+  await draft(call, a, { slip_ref: "ABC1234567" });
+  const theirs = await draft(callB, b, { slip_ref: "ABC1234567" });
+  assert.deepEqual([theirs.included, theirs.duplicate], [true, null]);
 });

@@ -420,3 +420,20 @@ test("every script on the ledger page can share one global scope (no name declar
     }
   }
 });
+
+/* ---------- duplicate slips ---------- */
+
+test("a slip QR read by the page gives the receipt its reference; the same slip twice is flagged", async () => {
+  const { cookie } = await session(dev.users.b);
+  const tlv = (tag, v) => tag + String(v.length).padStart(2, "0") + v;
+  const ref = `QR${Date.now()}`;
+  const qr = tlv("00", tlv("00", "000001") + tlv("01", "004") + tlv("02", ref)) + tlv("51", "TH");
+  const send = () => rpc(cookie, "receipts.upload", { name: "slip.jpg", data: JPEG.toString("base64"), qr });
+  const first = await (await send()).json();
+  assert.equal(first.slip_ref, ref);
+  assert.equal(first.included, true);
+  const second = await (await send()).json();
+  assert.deepEqual([second.included, second.flags.includes("duplicate"), second.duplicate.reason], [false, true, "slip_pending"]);
+  const plain = await (await rpc(cookie, "receipts.upload", { name: "r.jpg", data: JPEG.toString("base64"), qr: "https://example.com" })).json();
+  assert.equal(plain.slip_ref, null);
+});
