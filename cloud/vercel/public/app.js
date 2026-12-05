@@ -1,14 +1,14 @@
 "use strict";
 /* Ledger app (cloud): overview / transactions / year views + entry sheet. Data comes from rpc() in common.js. */
 
-const VIEWS = { overview: "ภาพรวม", tx: "รายการทั้งหมด", year: "รายงานทั้งปี", accounts: "บัญชีและเป้าหมาย" };
+const VIEWS = { overview: "ภาพรวม", tx: "รายการทั้งหมด", year: "รายงานทั้งปี", accounts: "บัญชีและเป้าหมาย", tax: "ภาษี" };
 const dayLong = new Intl.DateTimeFormat("th-TH", { weekday: "long", day: "numeric", month: "long" });
 const dayShort = new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short" });
 const AMOUNT_HINT = "พิมพ์ 45+60 ได้ ระบบจะรวมให้";
 
-/** "#2026-11", "#2026-11/tx", "#tx", "#accounts" or "#new" (open a new entry; links from the receipts page) */
+/** "#2026-11", "#2026-11/tx", "#tx", "#tax" or "#new" (open a new entry; links from the receipts page) */
 function readHash() {
-  const m = location.hash.match(/^#(\d{4}-\d{2})?\/?(overview|tx|year|accounts|new)?$/);
+  const m = location.hash.match(/^#(\d{4}-\d{2})?\/?(overview|tx|year|accounts|tax|new)?$/);
   const view = m?.[2] || "overview";
   return { month: m?.[1] || thisMonth(), view: view === "new" ? "overview" : view, openNew: view === "new" };
 }
@@ -54,9 +54,10 @@ async function loadAccounts() {
 }
 const openAccounts = () => state.accounts.filter((a) => !a.archived);
 
-/** After an entry is saved or deleted: the month and the account balances. */
+/** After an entry is saved or deleted: the month, the account balances and an open tax page. */
 async function refreshAfterChange() {
   await Promise.all([loadMonth(), loadAccounts().catch((e) => toast(e.message, true))]);
+  if (state.view === "tax" && typeof loadTaxView === "function") loadTaxView();
 }
 
 async function loadMonth() {
@@ -121,6 +122,7 @@ function setView(view, { focus = false } = {}) {
   if (view === "overview" && state.summary) renderOverviewCharts();
   if (view === "year") loadYear().catch((e) => toast(e.message, true));
   if (view === "accounts" && typeof loadAccountsView === "function") loadAccountsView();
+  if (view === "tax" && typeof loadTaxView === "function") loadTaxView();
   if (focus) $("#view-title").focus({ preventScroll: true });
 }
 
@@ -204,6 +206,7 @@ function txRowHTML(t, withDate = false) {
   if (state.accounts.length > 1 && t.account_name && !state.filters.account) meta.push(`<span>${esc(t.account_name)}</span>`);
   if (t.receipt_id) meta.push(`<span class="has-receipt">${icon("clip")}ใบเสร็จ</span>`);
   if (t.recurring_id) meta.push(`<span class="has-receipt" title="รายการประจำ">${icon("repeat")}</span>`);
+  if (t.wht) meta.push(`<span>หัก ณ ที่จ่าย ฿${fmt(t.wht)}</span>`);
   const cls = ["tx-row"];
   if (t.id === state.editingId) cls.push("selected");
   if (t.id === state.highlightId) cls.push("new");
@@ -433,19 +436,44 @@ function updateFormMode() {
   $("#category-field").hidden = isTransfer;
   $("#to-account-field").hidden = !isTransfer;
   $("#account-label").textContent = isTransfer ? "จากบัญชี" : "บัญชี";
+  $("#wht-field").hidden = type !== "income";
+  $("#tax-code-field").hidden = isTransfer;
   $("#repeat-field").hidden = editing;
   $("#repeat-auto-wrap").hidden = !form.elements.repeat.value;
   // an entry stays an entry and a transfer stays a transfer while being edited
   for (const r of form.querySelectorAll('input[name="type"]')) {
     r.disabled = (state.editingId && r.value === "transfer") || (state.editingTransferId && r.value !== "transfer");
   }
+  renderTaxCodeOptions();
   updateMoreSummary();
   updateBudgetHint();
 }
 
-/** "· ทุกเดือน" next to the closed options. */
+/** The tax select: "as the category says", every code for this type, or "none". */
+function renderTaxCodeOptions(value = form.elements.tax_code.value) {
+  const type = currentType();
+  if (type === "transfer") return;
+  const codes = type === "income" ? TAX_CODES_INCOME : TAX_CODES_DEDUCTION;
+  const cat = state.categories.find((c) => c.id === state.lastCategory[type]);
+  const fromCat = cat?.tax_code && codes[cat.tax_code]
+    ? codes[cat.tax_code].short || codes[cat.tax_code].label
+    : type === "income" ? "ยังไม่ระบุ" : "ไม่ใช้ลดหย่อน";
+  const sel = form.elements.tax_code;
+  sel.innerHTML = `<option value="">ตามหมวด — ${esc(fromCat)}</option>`
+    + Object.entries(codes).map(([k, v]) => `<option value="${k}">${esc(v.short || v.label)}</option>`).join("")
+    + `<option value="none">${type === "income" ? "ไม่นับเป็นเงินได้ (เช่น เงินยืมคืน)" : "ไม่ใช้ลดหย่อน"}</option>`;
+  sel.value = [...sel.options].some((o) => o.value === value) ? value : "";
+  $("#tax-code-label").textContent = type === "income" ? "ประเภทเงินได้ (สำหรับคำนวณภาษี)" : "ใช้ลดหย่อนภาษี";
+}
+
+/** "· หัก ณ ที่จ่าย ฿1,500.00 · ทุกเดือน" next to the closed options. */
 function updateMoreSummary() {
+  const type = currentType();
   const parts = [];
+  const { amount: wht } = readAmount(form.elements.wht.value);
+  if (type === "income" && wht) parts.push(`หัก ณ ที่จ่าย ฿${fmt(wht)}`);
+  const code = form.elements.tax_code.value;
+  if (type !== "transfer" && code) parts.push(form.elements.tax_code.selectedOptions[0]?.textContent || "");
   const rep = form.elements.repeat;
   if (rep.value && !$("#repeat-field").hidden) parts.push(rep.selectedOptions[0].textContent);
   $("#more-opts-sum").textContent = parts.length ? "· " + parts.join(" · ") : "";
@@ -522,6 +550,8 @@ function resetForm({ keepDate = true } = {}) {
   $("#edit-receipt-link").hidden = true;
   form.elements.amount.value = "";
   form.elements.note.value = "";
+  form.elements.wht.value = "";
+  form.elements.tax_code.value = "";
   form.elements.repeat.value = "";
   $("#repeat-auto").checked = true;
   $("#more-opts").open = false;
@@ -547,6 +577,9 @@ function startEdit(id) {
   form.elements.note.value = t.note;
   renderAccountOptions(t.account_id);
   form.elements.account.value = String(t.account_id);
+  form.elements.wht.value = t.wht ? t.wht.toFixed(2) : "";
+  renderTaxCodeOptions(t.tax_code || "");
+  $("#more-opts").open = Boolean(t.wht || t.tax_code);
   $("#entry-title").textContent = "แก้ไขรายการ";
   $("#delete-btn").hidden = false;
   const link = $("#edit-receipt-link");
@@ -618,15 +651,30 @@ form.addEventListener("change", (e) => {
       if (openAccounts().length < 2) toast("เพิ่มบัญชีที่สองก่อน (เมนู “บัญชีและเป้าหมาย”) จึงจะโอนระหว่างบัญชีได้", true);
       pickTransferDefaults();
     }
+    form.elements.tax_code.value = "";
     renderChips();
     updateFormMode();
   }
   if (e.target.name === "repeat") { $("#repeat-auto-wrap").hidden = !e.target.value; updateMoreSummary(); }
+  if (e.target.name === "tax_code") updateMoreSummary();
   if (e.target.name === "account") {
     state.lastAccount = Number(e.target.value);
     if (currentType() === "transfer") pickTransferDefaults();
   }
 });
+form.elements.wht.addEventListener("input", () => updateMoreSummary());
+form.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-wht-rate]");
+  if (!b) return;
+  // the amount is what arrived after withholding, so r% of the gross is amount × r / (100 − r)
+  const net = evalAmount(form.elements.amount.value);
+  if (!(net > 0)) { showFormError("ใส่จำนวนเงินที่ได้รับก่อน"); return; }
+  const r = Number(b.dataset.whtRate);
+  form.elements.wht.value = (Math.round((net * r / (100 - r)) * 100) / 100).toFixed(2);
+  $("#wht-hint").textContent = `${r}% ของ ฿${fmt(net + Number(form.elements.wht.value))} (ก่อนหัก)`;
+  updateMoreSummary();
+});
+
 form.elements.amount.addEventListener("input", () => {
   const raw = form.elements.amount.value;
   const v = evalAmount(raw);
@@ -647,6 +695,8 @@ $("#category-chips").addEventListener("click", (e) => {
     c.setAttribute("aria-checked", on);
     c.tabIndex = on ? 0 : -1;
   });
+  renderTaxCodeOptions();
+  updateMoreSummary();
   updateBudgetHint();
 });
 $("#category-chips").addEventListener("keydown", (e) => {
@@ -685,12 +735,15 @@ form.addEventListener("submit", async (e) => {
     return;
   }
   if (!date) { showFormError("เลือกวันที่"); form.elements.date.focus(); return; }
+  const wht = readAmount(form.elements.wht.value);
+  if (type === "income" && !wht.valid) { showFormError("ภาษีหัก ณ ที่จ่ายต้องเป็นจำนวนเงิน หรือเว้นว่าง"); return; }
   showFormError("");
 
   const note = form.elements.note.value;
   const payload = isTransfer
     ? { from_account_id: account_id, to_account_id, amount: amount.toFixed(2), date, note }
-    : { type, amount: amount.toFixed(2), category_id, date, note, account_id };
+    : { type, amount: amount.toFixed(2), category_id, date, note, account_id, tax_code: form.elements.tax_code.value,
+        ...(type === "income" ? { wht: wht.amount ? wht.amount.toFixed(2) : "" } : {}) };
   const repeat = !editing && form.elements.repeat.value;
   const buttons = $$('#tx-form [type="submit"]');
   buttons.forEach((b) => { b.disabled = true; });
@@ -1008,8 +1061,18 @@ function renderCategoryDialog() {
           value="${c.budget ? fmt(c.budget) : ""}" placeholder="งบ/เดือน" aria-label="งบประมาณต่อเดือนของ ${esc(c.name)}"></span>` : ""}
         <span class="count">${c.tx_count} รายการ</span>
         <button type="button" class="icon-btn" data-action="delete" aria-label="ลบหมวด ${esc(c.name)}">${icon("trash")}</button>
+        ${categoryTaxSelect(c)}
       </li>`).join("");
   }
+}
+
+function categoryTaxSelect(c) {
+  const codes = c.type === "income" ? TAX_CODES_INCOME : TAX_CODES_DEDUCTION;
+  const none = c.type === "income" ? "ภาษี: ยังไม่ระบุประเภทเงินได้" : "ภาษี: ไม่ใช้ลดหย่อน";
+  return `<select class="input tax-select" aria-label="ภาษีของหมวด ${esc(c.name)}">
+    <option value="">${none}</option>
+    ${Object.entries(codes).map(([k, v]) => `<option value="${k}"${c.tax_code === k ? " selected" : ""}>${esc(v.short || v.label)}</option>`).join("")}
+  </select>`;
 }
 
 async function saveCategoryRow(row) {
@@ -1021,6 +1084,8 @@ async function saveCategoryRow(row) {
   if (!cat) return;
   if (!name) { row.querySelector('input[type="text"]').value = cat.name; return; }
   const json = { name, color };
+  const taxSel = row.querySelector(".tax-select");
+  if (taxSel && taxSel.value !== (cat.tax_code || "")) json.tax_code = taxSel.value;
   if (budgetInput) {
     const { amount, valid } = readAmount(budgetInput.value);
     if (!valid) {
@@ -1030,7 +1095,7 @@ async function saveCategoryRow(row) {
     }
     if (amount !== (cat.budget ?? null)) json.budget = amount === null ? null : amount.toFixed(2);
   }
-  if (name === cat.name && color.toLowerCase() === cat.color.toLowerCase() && !("budget" in json)) {
+  if (name === cat.name && color.toLowerCase() === cat.color.toLowerCase() && !("budget" in json) && !("tax_code" in json)) {
     if (budgetInput) budgetInput.value = cat.budget ? fmt(cat.budget) : ""; // tidy "45+60" → 105.00
     return;
   }
@@ -1153,7 +1218,7 @@ $("#import-file").addEventListener("change", async (e) => {
 });
 
 /* ===================== start ===================== */
-// runs after every script of the page has loaded (accounts.js and recurring.js add to this one)
+// runs after every script of the page has loaded (accounts.js, recurring.js and tax.js add to this one)
 document.addEventListener("DOMContentLoaded", async function init() {
   setDate(0);
   updateFormMode();

@@ -437,3 +437,21 @@ test("a slip QR read by the page gives the receipt its reference; the same slip 
   const plain = await (await rpc(cookie, "receipts.upload", { name: "r.jpg", data: JPEG.toString("base64"), qr: "https://example.com" })).json();
   assert.equal(plain.slip_ref, null);
 });
+
+/* ---------- accounts, recurring entries, goals and tax through /api/rpc ---------- */
+
+test("the new actions are reachable from pages and keep users apart", async () => {
+  const a = await session(dev.users.a);
+  const b = await session(dev.users.b);
+  const bank = await (await rpc(a.cookie, "accounts.create", { name: `ธนาคาร ${Date.now()}`, kind: "bank" })).json();
+  assert.ok(bank.id);
+  for (const [action, params] of [["accounts.list"], ["recurring.list"], ["recurring.run"], ["goals.list"], ["tax.get", { year: 2026 }]]) {
+    assert.equal((await rpc(a.cookie, action, params)).status, 200, action);
+  }
+  assert.equal((await rpc(b.cookie, "accounts.update", { id: bank.id, name: "x" })).status, 404);
+  assert.equal((await rpc(a.cookie, "tax.profile_save", { year: 2026, data: { children: 1 } })).status, 200);
+  assert.deepEqual((await (await rpc(b.cookie, "tax.get", { year: 2026 })).json()).profile, {});
+  for (const action of ["recurring_post_one", "account_move", "tax.profile", "goals.saved"]) {
+    assert.equal((await rpc(a.cookie, action)).status, 404, action);
+  }
+});

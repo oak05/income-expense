@@ -36,6 +36,9 @@
         <button class="nav-item" type="button" data-view="accounts">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชีและเป้าหมาย
         </button>
+        <button class="nav-item" type="button" data-view="tax">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-percent"/></svg>ภาษี
+        </button>
         <a class="nav-item" href="/receipts.html">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-scan"/></svg>สแกนใบเสร็จ
         </a>
@@ -94,6 +97,9 @@
           <div class="menu" id="more-menu" hidden>
             <button class="menu-item" type="button" data-view="accounts">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชีและเป้าหมาย
+            </button>
+            <button class="menu-item" type="button" data-view="tax">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-percent"/></svg>ภาษี
             </button>
             <button class="menu-item" type="button" data-open="recurring">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-repeat"/></svg>รายการประจำ
@@ -322,6 +328,82 @@
           </section>
         </section>
 
+        <!-- ============ Tax ============ -->
+        <section class="view" id="view-tax" aria-label="ภาษี" hidden>
+          <div class="tax-bar">
+            <div class="month-switch" role="group" aria-label="เลือกปีภาษี">
+              <button class="icon-btn" id="tax-prev" type="button" aria-label="ปีก่อน"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-chevron-left"/></svg></button>
+              <span class="month-label" id="tax-year-text">—</span>
+              <button class="icon-btn" id="tax-next" type="button" aria-label="ปีถัดไป"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-chevron-right"/></svg></button>
+            </div>
+            <label class="switch" id="tax-project-wrap"><input type="checkbox" role="switch" id="tax-project"><span class="switch-track" aria-hidden="true"></span>ประมาณทั้งปีจากที่จดไว้</label>
+            <button class="btn btn-sm btn-secondary" type="button" id="tax-print"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-download"/></svg>พิมพ์ / PDF</button>
+          </div>
+          <p class="banner banner-warn" id="tax-rules-note" hidden></p>
+
+          <article class="hero tax-hero" aria-labelledby="tax-hero-label">
+            <p class="hero-label" id="tax-hero-label">—</p>
+            <p class="hero-value num" id="tax-hero-value">—</p>
+            <p class="hero-note" id="tax-hero-note">&nbsp;</p>
+            <dl class="tax-hero-grid">
+              <div><dt>ภาษีทั้งปี</dt><dd class="num" id="tax-total">—</dd></div>
+              <div><dt>ถูกหัก ณ ที่จ่ายแล้ว</dt><dd class="num" id="tax-wht">—</dd></div>
+              <div><dt>เงินได้สุทธิ</dt><dd class="num" id="tax-net">—</dd></div>
+              <div><dt>อัตราภาษีขั้นสูงสุด</dt><dd class="num" id="tax-rate">—</dd></div>
+            </dl>
+          </article>
+
+          <section class="card" id="tax-tips-card" aria-labelledby="tax-tips-title" hidden>
+            <header class="card-head"><h2 id="tax-tips-title">ลดหย่อนเพิ่มได้อีก</h2><span class="card-meta">ประมาณการ</span></header>
+            <ul class="tax-tips" id="tax-tips"></ul>
+          </section>
+
+          <section class="card" aria-labelledby="tax-income-title">
+            <header class="card-head">
+              <h2 id="tax-income-title">เงินได้</h2>
+              <span class="card-meta">รายรับรวมภาษีที่ถูกหักไว้ · ใส่ตัวเลขจากหนังสือรับรอง (50 ทวิ) แทนได้</span>
+            </header>
+            <div class="table-wrap"><table class="tax-table" id="tax-income"></table></div>
+            <p class="field-hint" id="tax-unclassified" hidden></p>
+          </section>
+
+          <section class="card" aria-labelledby="tax-allow-title">
+            <header class="card-head">
+              <h2 id="tax-allow-title">ค่าลดหย่อน</h2>
+              <span class="card-meta">ติดป้ายภาษีที่หมวดหมู่หรือรายการ · ช่อง “เพิ่ม” สำหรับยอดที่ไม่ได้จดในสมุด เช่น ประกันสังคมที่หักจากเงินเดือน</span>
+            </header>
+            <div class="table-wrap"><table class="tax-table" id="tax-allow"></table></div>
+          </section>
+
+          <section class="card" aria-labelledby="tax-family-title">
+            <header class="card-head"><h2 id="tax-family-title">ครอบครัวและอื่นๆ</h2><span class="card-meta" id="tax-saved-note"></span></header>
+            <form class="tax-family" id="tax-family" autocomplete="off">
+              <label class="switch"><input type="checkbox" role="switch" name="spouse"><span class="switch-track" aria-hidden="true"></span>คู่สมรสไม่มีเงินได้</label>
+              <label class="field"><span class="field-label">บุตร (คน)</span><input class="input num" type="number" min="0" max="20" name="children"></label>
+              <label class="field"><span class="field-label">บุตรคนที่ 2+ เกิดปี 2561 ขึ้นไป (คน)</span><input class="input num" type="number" min="0" max="20" name="children_bonus"></label>
+              <label class="field"><span class="field-label">พ่อแม่ที่อุปการะ อายุ 60+ (คน)</span><input class="input num" type="number" min="0" max="4" name="parents"></label>
+              <label class="field"><span class="field-label">ผู้พิการที่อุปการะ (คน)</span><input class="input num" type="number" min="0" max="20" name="disabled"></label>
+              <label class="field"><span class="field-label">ภาษีที่จ่ายไปแล้วกับ ภ.ง.ด.94</span><input class="input num" inputmode="decimal" name="pnd94_paid" placeholder="0.00"></label>
+              <label class="switch"><input type="checkbox" role="switch" name="include_40_4"><span class="switch-track" aria-hidden="true"></span>รวมดอกเบี้ย/เงินปันผล 40(4) ในการคำนวณ</label>
+            </form>
+          </section>
+
+          <section class="card" aria-labelledby="tax-steps-title">
+            <header class="card-head"><h2 id="tax-steps-title">วิธีคำนวณ</h2></header>
+            <ol class="tax-steps" id="tax-steps"></ol>
+          </section>
+
+          <section class="card" id="tax-94-card" aria-labelledby="tax-94-title" hidden>
+            <header class="card-head"><h2 id="tax-94-title">ภาษีครึ่งปี (ภ.ง.ด.94)</h2><span class="card-meta">ประมาณการ</span></header>
+            <p id="tax-94-text"></p>
+          </section>
+
+          <section class="card" aria-labelledby="tax-dates-title">
+            <header class="card-head"><h2 id="tax-dates-title">กำหนดยื่นแบบและเอกสาร</h2></header>
+            <ul class="tax-dates" id="tax-dates"></ul>
+            <p class="tax-disclaimer">ตัวเลขนี้เป็นการประมาณจากข้อมูลในสมุดและกฎที่ระบบรู้จัก ไม่ใช่คำแนะนำทางภาษี — ตรวจกับหนังสือรับรองและเว็บกรมสรรพากรก่อนยื่นจริง</p>
+          </section>
+        </section>
       </main>
     </div>
   </div>
@@ -408,8 +490,21 @@
         </div>
 
         <details class="more-opts" id="more-opts">
-          <summary>ทำซ้ำ <span class="more-opts-sum" id="more-opts-sum"></span></summary>
+          <summary>ภาษีและการทำซ้ำ <span class="more-opts-sum" id="more-opts-sum"></span></summary>
           <div class="more-opts-body">
+            <div class="field" id="wht-field">
+              <label class="field-label" for="wht">ภาษีหัก ณ ที่จ่าย <span class="optional">(ถ้ามี)</span></label>
+              <div class="date-row">
+                <input class="input num" id="wht" name="wht" inputmode="decimal" placeholder="0.00" autocomplete="off">
+                <button type="button" class="chip chip-plain" data-wht-rate="3">3%</button>
+                <button type="button" class="chip chip-plain" data-wht-rate="5">5%</button>
+              </div>
+              <span class="field-hint" id="wht-hint">จำนวนเงินด้านบน = เงินที่ได้รับจริงหลังถูกหักภาษี</span>
+            </div>
+            <div class="field" id="tax-code-field">
+              <label class="field-label" for="tax-code" id="tax-code-label">ใช้ลดหย่อนภาษี</label>
+              <select class="input" id="tax-code" name="tax_code"></select>
+            </div>
             <div class="field" id="repeat-field">
               <label class="field-label" for="repeat">ทำซ้ำ</label>
               <select class="input" id="repeat" name="repeat">
@@ -682,8 +777,11 @@
   <script src="/vendor/chart.umd.min.js"></script>
   <script src="/common.js?v=3.1.0"></script>
   <script src="/csv.js?v=3.1.0"></script>
+  <script src="/tax-rules.js?v=3.1.0"></script>
+  <script src="/tax-calc.js?v=3.1.0"></script>
   <script src="/app.js?v=3.1.0"></script>
   <script src="/accounts.js?v=3.1.0"></script>
   <script src="/recurring.js?v=3.1.0"></script>
+  <script src="/tax.js?v=3.1.0"></script>
 </body>
 </html>

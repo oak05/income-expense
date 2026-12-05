@@ -1,4 +1,4 @@
-// Accounts and transfers, recurring entries, duplicate slips and savings goals (migrations 0007–0010),
+// Accounts and transfers, recurring entries, duplicate slips, savings goals and the tax year (migrations 0007–0011),
 // in PGlite, called the way PostgREST calls them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -314,4 +314,77 @@ test("B cannot see or change A's goals", async () => {
   await rejects(callB("goals.add", { id: g.id, amount: "1" }), 404);
   await rejects(callB("goals.update", { id: g.id, name: "y" }), 404);
   await rejects(callB("goals.delete", { id: g.id }), 404);
+});
+
+/* ---------- tax ---------- */
+
+test("income categories come with their kind of income; tax codes are checked against the type", async () => {
+  const { call, cats, food } = await start();
+  const list = await call("categories.list");
+  assert.deepEqual(list.filter((c) => c.tax_code).map((c) => [c.name, c.tax_code]), [
+    ["เงินเดือน", "40_1"], ["งานฟรีแลนซ์", "40_2"], ["โบนัส", "40_1"], ["ขายของ", "40_8"], ["ดอกเบี้ย / เงินปันผล", "40_4"],
+  ]);
+  const ins = await call("categories.create", { name: "ประกันชีวิต", type: "expense", tax_code: "life_insurance" });
+  assert.equal(ins.tax_code, "life_insurance");
+  await rejects(call("categories.create", { name: "x", type: "expense", tax_code: "40_1" }), 422, /ประเภทภาษี/);
+  await rejects(call("categories.create", { name: "x", type: "income", tax_code: "none" }), 422, /ประเภทภาษี/);
+  assert.equal((await call("categories.update", { id: food, name: "อาหาร", color: "#E07A3F", tax_code: "easy_ereceipt" })).tax_code, "easy_ereceipt");
+  assert.equal((await call("categories.update", { id: food, name: "อาหาร", color: "#E07A3F" })).tax_code, "easy_ereceipt", "left out = unchanged");
+  assert.equal((await call("categories.update", { id: food, name: "อาหาร", color: "#E07A3F", tax_code: "" })).tax_code, null);
+  assert.ok(cats["income:เงินเดือน"]);
+});
+
+test("entries: withholding tax on income only, an entry can override its category's code", async () => {
+  const { call, add, food, salary } = await start();
+  const s = await add("income", 48500, "2026-01-25", { wht: "1500" });
+  assert.equal(s.wht, 1500);
+  await rejects(add("expense", 10, "2026-01-25", { wht: "5" }), 400, /เฉพาะรายรับ/);
+  await rejects(add("expense", 10, "2026-01-25", { tax_code: "40_1" }), 422, /ประเภทภาษี/);
+  const moved = await call("transactions.update", { id: s.id, type: "expense", amount: "10", date: "2026-01-25", category_id: food, note: "" });
+  assert.equal(moved.wht, null, "becoming an expense drops the withholding");
+  const back = await call("transactions.update", { id: s.id, type: "income", amount: "48500", date: "2026-01-25", category_id: salary, note: "", wht: "1500", tax_code: "40_2" });
+  assert.deepEqual([back.wht, back.tax_code], [1500, "40_2"]);
+  const kept = await call("transactions.update", { id: s.id, type: "income", amount: "48500", date: "2026-01-25", category_id: salary, note: "" });
+  assert.deepEqual([kept.wht, kept.tax_code], [1500, "40_2"], "left out = unchanged");
+  const cleared = await call("transactions.update", { id: s.id, type: "income", amount: "48500", date: "2026-01-25", category_id: salary, note: "", wht: "", tax_code: "" });
+  assert.deepEqual([cleared.wht, cleared.tax_code], [null, null]);
+});
+
+test("tax.get adds up income by kind and month (gross = received + withheld) and lists allowance spending", async () => {
+  const { call, add, cats, food } = await start();
+  await add("income", 48500, "2026-01-25", { wht: "1500" });
+  await add("income", 48500, "2026-02-25", { wht: "1500" });
+  await add("income", 9700, "2026-02-10", { category_id: cats["income:งานฟรีแลนซ์"], wht: "300" });
+  await add("income", 500, "2026-02-11", { category_id: cats["income:อื่นๆ"] });
+  await add("income", 1000, "2025-12-25"); // another year
+  const ins = await call("categories.create", { name: "ประกัน", type: "expense", tax_code: "life_insurance" });
+  await add("expense", 20000, "2026-03-01", { category_id: ins.id, note: "AIA" });
+  await add("expense", 999, "2026-03-02", { category_id: ins.id, tax_code: "none" });
+  await add("expense", 3000, "2026-03-03", { category_id: food, tax_code: "donation" });
+  await add("expense", 50, "2026-03-04");
+
+  const t = await call("tax.get", { year: 2026 });
+  assert.deepEqual(t.income_by_month, [
+    { code: "40_1", month: 1, gross: 50000, wht: 1500, count: 1 },
+    { code: "40_1", month: 2, gross: 50000, wht: 1500, count: 1 },
+    { code: "40_2", month: 2, gross: 10000, wht: 300, count: 1 },
+    { code: null, month: 2, gross: 500, wht: 0, count: 1 },
+  ]);
+  assert.deepEqual(t.deduction_items.map((d) => [d.code, d.amount, d.date]), [["life_insurance", 20000, "2026-03-01"], ["donation", 3000, "2026-03-03"]]);
+  assert.equal(t.last_date, "2026-03-04");
+  assert.deepEqual(t.profile, {});
+  await rejects(call("tax.get", { year: "abc" }), 422, /ปี/);
+});
+
+test("tax profile: saved per year, replaced on save, checked, private", async () => {
+  const { call, callB } = await start();
+  await call("tax.profile_save", { year: 2026, data: { spouse: true, children: 1 } });
+  await call("tax.profile_save", { year: 2026, data: { children: 2 } });
+  await call("tax.profile_save", { year: 2025, data: { parents: 2 } });
+  assert.deepEqual((await call("tax.get", { year: 2026 })).profile, { children: 2 });
+  assert.deepEqual((await call("tax.get", { year: 2025 })).profile, { parents: 2 });
+  await rejects(call("tax.profile_save", { year: 2026, data: [1] }), 422);
+  await rejects(call("tax.profile_save", { year: 2026, data: { x: "y".repeat(17000) } }), 422);
+  await rejects(call("tax.profile_save", { year: 1999, data: {} }), 422, /ปี/);
+  assert.deepEqual((await callB("tax.get", { year: 2026 })).profile, {});
 });

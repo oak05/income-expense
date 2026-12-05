@@ -94,7 +94,7 @@ function renderAccountsView() {
       <span class="tx-main"><span class="tx-title">${esc(r.note || r.category_name || `โอน ${r.account_name} → ${r.to_account_name}`)}</span>
         <span class="tx-meta"><span>${everyText(r)}</span><i class="sep"></i><span>ครั้งถัดไป ${dateShort.format(parseISO(r.next_date))}</span>${r.auto ? "" : '<i class="sep"></i><span>ถามก่อน</span>'}</span></span>
       <span class="tx-amt num${r.type === "income" ? " in" : ""}">${r.type === "income" ? "+" : r.type === "expense" ? "−" : ""}฿${fmt(r.amount)}</span>
-    </li>`).join("") : `<li class="empty-line">ยังไม่มีรายการประจำ — ตั้งได้ตอนจดรายการ (“ทำซ้ำ”) หรือกด “จัดการ”</li>`;
+    </li>`).join("") : `<li class="empty-line">ยังไม่มีรายการประจำ — ตั้งได้ตอนจดรายการ (“ภาษีและการทำซ้ำ”) หรือกด “จัดการ”</li>`;
 }
 
 $("#view-accounts").addEventListener("click", async (e) => {

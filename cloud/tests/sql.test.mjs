@@ -174,7 +174,7 @@ test("B cannot update, delete or move into A's rows", async () => {
 test("categories: create, duplicate, rename, delete with move", async () => {
   const { call, add, cats } = await start();
   const c = await call("categories.create", { name: " กาแฟ ", type: "expense", color: "#112233" });
-  assert.deepEqual({ ...c, id: 0 }, { id: 0, name: "กาแฟ", type: "expense", color: "#112233", sort_order: 15, budget: null, tx_count: 0 });
+  assert.deepEqual({ ...c, id: 0 }, { id: 0, name: "กาแฟ", type: "expense", color: "#112233", sort_order: 15, budget: null, tax_code: null, tx_count: 0 });
   await rejects(call("categories.create", { name: "กาแฟ", type: "expense", color: "#112233" }), 409, /มีหมวดหมู่ "กาแฟ" อยู่แล้ว/);
   await rejects(call("categories.create", { name: "", type: "expense", color: "#112233" }), 422);
   await rejects(call("categories.create", { name: "x", type: "expense", color: "red" }), 422, /สี/);
