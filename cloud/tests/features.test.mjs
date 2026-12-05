@@ -1,4 +1,4 @@
-// Accounts and transfers, recurring entries, duplicate slips (migrations 0007–0009),
+// Accounts and transfers, recurring entries, duplicate slips and savings goals (migrations 0007–0010),
 // in PGlite, called the way PostgREST calls them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -276,4 +276,42 @@ test("slips: same amount on the same day is only a hint; another user's slip is 
   await draft(call, a, { slip_ref: "ABC1234567" });
   const theirs = await draft(callB, b, { slip_ref: "ABC1234567" });
   assert.deepEqual([theirs.included, theirs.duplicate], [true, null]);
+});
+
+/* ---------- goals ---------- */
+
+test("goals: hand-kept progress, linked account progress, validation", async () => {
+  const { call, cash, add } = await start();
+  const g = await call("goals.create", { name: "เที่ยวญี่ปุ่น", target: "30000", deadline: "2027-06-01" });
+  assert.deepEqual([g.progress, g.saved, g.account_id, g.deadline], [0, 0, null, "2027-06-01"]);
+  assert.equal((await call("goals.add", { id: g.id, amount: "5000" })).progress, 5000);
+  assert.equal((await call("goals.add", { id: g.id, amount: "-1000" })).progress, 4000);
+  await rejects(call("goals.add", { id: g.id, amount: "-5000" }), 400, /ถอนได้ไม่เกิน/);
+  await rejects(call("goals.add", { id: g.id, amount: "0" }), 422);
+  await rejects(call("goals.create", { name: "", target: "1" }), 422, /ชื่อเป้าหมาย/);
+  await rejects(call("goals.create", { name: "x", target: "0" }), 422, /จำนวนเงิน/);
+
+  const savings = await call("accounts.create", { name: "ออมทรัพย์", kind: "savings", opening_balance: "2000" });
+  const linked = await call("goals.create", { name: "เงินสำรอง", target: "60000", account_id: savings.id });
+  assert.deepEqual([linked.progress, linked.account_name], [2000, "ออมทรัพย์"]);
+  await call("transfers.create", { from_account_id: cash.id, to_account_id: savings.id, amount: "3000", date: "2026-11-01" });
+  assert.equal((await call("goals.list")).find((x) => x.id === linked.id).progress, 5000);
+  await rejects(call("goals.add", { id: linked.id, amount: "1" }), 400, /โอนเงินเข้าบัญชี/);
+  await add("expense", 99999, "2026-11-02", { account_id: savings.id });
+  assert.equal((await call("goals.list")).find((x) => x.id === linked.id).progress, 0, "never below zero");
+
+  await call("accounts.delete", { id: savings.id, move_to: cash.id });
+  assert.equal((await call("goals.list")).find((x) => x.id === linked.id).account_id, cash.id, "follows the move");
+  assert.equal((await call("goals.update", { id: g.id, archived: true, name: "ญี่ปุ่น" })).name, "ญี่ปุ่น");
+  assert.deepEqual(await call("goals.delete", { id: g.id }), { ok: true });
+  await rejects(call("goals.delete", { id: g.id }), 404);
+});
+
+test("B cannot see or change A's goals", async () => {
+  const { call, callB } = await start();
+  const g = await call("goals.create", { name: "x", target: "100" });
+  assert.equal((await callB("goals.list")).length, 0);
+  await rejects(callB("goals.add", { id: g.id, amount: "1" }), 404);
+  await rejects(callB("goals.update", { id: g.id, name: "y" }), 404);
+  await rejects(callB("goals.delete", { id: g.id }), 404);
 });

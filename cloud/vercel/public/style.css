@@ -982,3 +982,16 @@ dialog .switch { white-space: normal; }
 .slip-flag.dup { background: var(--color-expense-soft); color: var(--color-expense); }
 .slip-flag.maybe { background: var(--color-warning-soft); color: var(--color-warning); }
 .tape-account { gap: var(--space-1); }
+
+/* ---------- savings goals ---------- */
+.goal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+.goal-row { display: grid; gap: var(--space-2); }
+.goal-row.archived { opacity: .6; }
+.goal-top, .goal-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; }
+.goal-name { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 600; min-width: 0; }
+.goal-name .icon { color: var(--c); width: 18px; height: 18px; flex: none; }
+.goal-amt { font-weight: 600; font-size: var(--text-sm); }
+.goal-row .meter { margin: 0; background: var(--color-surface-3); }
+.goal-row .meter-fill { background: var(--c); }
+.goal-foot { font-size: var(--text-sm); color: var(--color-text-muted); }
+.goal-actions { display: flex; gap: var(--space-1); }

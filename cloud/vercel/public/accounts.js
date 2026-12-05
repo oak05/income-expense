@@ -1,17 +1,18 @@
 "use strict";
-/* Accounts view: every account's balance, transfers and upcoming recurring entries.
+/* Accounts & goals view: every account's balance, transfers, savings goals and upcoming recurring entries.
    Runs on the ledger page after app.js (uses its state, rpc() and helpers). */
 
 const KIND_TH = { cash: "เงินสด", bank: "บัญชีธนาคาร", savings: "บัญชีเงินออม", credit: "บัตรเครดิต", ewallet: "e-Wallet", investment: "การลงทุน", other: "อื่นๆ" };
 const KIND_ICON = { cash: "wallet", bank: "bank", savings: "target", credit: "file", ewallet: "wallet", investment: "chart", other: "wallet" };
 const FREQ_TH = { weekly: "สัปดาห์", monthly: "เดือน", yearly: "ปี" };
-const acctView = { recurring: [] };
+const acctView = { goals: [], recurring: [] };
 const dateShort = new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", year: "2-digit" });
 
 async function loadAccountsView() {
   try {
-    const [accounts, recurring] = await Promise.all([rpc("accounts.list"), rpc("recurring.list")]);
+    const [accounts, goals, recurring] = await Promise.all([rpc("accounts.list"), rpc("goals.list"), rpc("recurring.list")]);
     state.accounts = accounts;
+    acctView.goals = goals;
     acctView.recurring = recurring;
     renderAccountOptions();
     renderAccountFilter();
@@ -37,6 +38,39 @@ function accountRowHTML(a) {
   </button></li>`;
 }
 
+/** Months from today to the deadline, at least 1 (part of a month counts as a month). */
+function monthsUntil(iso) {
+  const days = (parseISO(iso) - parseISO(isoDate(new Date()))) / 86400000;
+  return Math.max(1, Math.ceil(days / 30.44));
+}
+
+function goalHTML(g) {
+  const pct = g.target ? Math.min(100, Math.round((g.progress / g.target) * 100)) : 0;
+  const left = Math.max(0, Math.round((g.target - g.progress) * 100) / 100);
+  let plan = "";
+  if (left <= 0) plan = "ครบเป้าแล้ว";
+  else if (g.deadline) {
+    const past = g.deadline < isoDate(new Date());
+    plan = past ? `เลยกำหนด ${dateShort.format(parseISO(g.deadline))} — ยังขาด ${baht(left)}`
+      : `ภายใน ${dateShort.format(parseISO(g.deadline))} · ต้องเก็บเดือนละ ${baht(Math.ceil(left / monthsUntil(g.deadline)))}`;
+  } else plan = `ยังขาด ${baht(left)}`;
+  return `<li class="goal-row${g.archived ? " archived" : ""}" style="--c:${esc(g.color)}" data-goal-id="${g.id}">
+    <div class="goal-top">
+      <span class="goal-name">${icon("target")}${esc(g.name)}</span>
+      <span class="goal-amt num">${baht(g.progress)} / ${baht(g.target)}</span>
+    </div>
+    <div class="meter" role="meter" aria-label="ความคืบหน้า ${esc(g.name)}" aria-valuemin="0" aria-valuemax="100"
+         aria-valuenow="${pct}" aria-valuetext="${pct}% — ${esc(plan)}"><span class="meter-fill" style="width:${pct}%"></span></div>
+    <div class="goal-foot">
+      <span>${pct}% · ${esc(plan)}${g.account_name ? ` · นับจากบัญชี ${esc(g.account_name)}` : ""}</span>
+      <span class="goal-actions">
+        ${g.account_id ? "" : `<button type="button" class="btn btn-sm btn-secondary" data-goal-act="add">เพิ่มเงิน</button>`}
+        <button type="button" class="btn btn-sm btn-ghost" data-goal-act="edit">แก้ไข</button>
+      </span>
+    </div>
+  </li>`;
+}
+
 function renderAccountsView() {
   const open = state.accounts.filter((a) => !a.archived);
   const closed = state.accounts.filter((a) => a.archived);
@@ -51,6 +85,9 @@ function renderAccountsView() {
   $("#acct-closed-wrap").hidden = closed.length === 0;
   $("#acct-closed").innerHTML = closed.map(accountRowHTML).join("");
 
+  $("#goal-list").innerHTML = acctView.goals.map(goalHTML).join("");
+  $("#goal-empty").hidden = acctView.goals.length > 0;
+
   const upcoming = acctView.recurring.filter((r) => r.active && !r.finished).slice(0, 6);
   $("#rec-mini").innerHTML = upcoming.length ? upcoming.map((r) => `<li class="rec-mini-row">
       <span class="tx-ico">${icon(r.type === "transfer" ? "swap" : r.type === "income" ? "in" : "out")}</span>
@@ -60,9 +97,26 @@ function renderAccountsView() {
     </li>`).join("") : `<li class="empty-line">ยังไม่มีรายการประจำ — ตั้งได้ตอนจดรายการ (“ทำซ้ำ”) หรือกด “จัดการ”</li>`;
 }
 
-$("#view-accounts").addEventListener("click", (e) => {
+$("#view-accounts").addEventListener("click", async (e) => {
   const acct = e.target.closest("[data-account-id]");
-  if (acct) openAccountDialog(Number(acct.dataset.accountId));
+  if (acct) { openAccountDialog(Number(acct.dataset.accountId)); return; }
+  const btn = e.target.closest("[data-goal-act]");
+  if (!btn) return;
+  const g = acctView.goals.find((x) => x.id === Number(btn.closest("[data-goal-id]").dataset.goalId));
+  if (!g) return;
+  if (btn.dataset.goalAct === "edit") { openGoalDialog(g.id); return; }
+  const raw = prompt(`เพิ่มเงินเข้าเป้า “${g.name}” (ใส่ติดลบเพื่อถอนออก)`, "");
+  if (raw === null || !raw.trim()) return;
+  const neg = raw.trim().startsWith("-");
+  const v = evalAmount(neg ? raw.trim().slice(1) : raw);
+  if (!(v > 0)) { toast("จำนวนเงินไม่ถูกต้อง", true); return; }
+  try {
+    await rpc("goals.add", { id: g.id, amount: (neg ? -v : v).toFixed(2) });
+    toast(neg ? `ถอน ฿${fmt(v)} ออกจากเป้าแล้ว` : `เพิ่ม ฿${fmt(v)} เข้าเป้าแล้ว`);
+    await loadAccountsView();
+  } catch (err) {
+    toast(err.message, true);
+  }
 });
 
 /* ---------------- account dialog ---------------- */
@@ -142,3 +196,71 @@ function askAccountMoveTarget(a, options) {
   });
 }
 
+/* ---------------- goal dialog ---------------- */
+const goalDialog = $("#goal-dialog");
+let editingGoalId = null;
+
+function syncGoalSaved() {
+  $("#goal-saved-field").hidden = Boolean($("#goal-account").value);
+}
+
+function openGoalDialog(id = null) {
+  const g = acctView.goals.find((x) => x.id === id);
+  editingGoalId = g ? g.id : null;
+  $("#goal-dialog-title").textContent = g ? "แก้ไขเป้าหมาย" : "ตั้งเป้าหมาย";
+  $("#goal-name").value = g?.name || "";
+  $("#goal-target").value = g ? g.target.toFixed(2) : "";
+  $("#goal-deadline").value = g?.deadline || "";
+  $("#goal-account").innerHTML = `<option value="">เก็บยอดเอง (กด “เพิ่มเงิน”)</option>`
+    + state.accounts.filter((a) => !a.archived || a.id === g?.account_id)
+      .map((a) => `<option value="${a.id}">บัญชี ${esc(a.name)} (${baht(a.balance)})</option>`).join("");
+  $("#goal-account").value = g?.account_id ? String(g.account_id) : "";
+  $("#goal-saved").value = g && !g.account_id && g.saved ? g.saved.toFixed(2) : "";
+  $("#goal-color").value = g?.color || "#2F5BEA";
+  $("#goal-archived").checked = Boolean(g?.archived);
+  $("#goal-archived-wrap").hidden = !g;
+  $("#goal-delete").hidden = !g;
+  $("#goal-error").hidden = true;
+  syncGoalSaved();
+  goalDialog.showModal();
+  $("#goal-name").focus();
+}
+$("#goal-add").addEventListener("click", () => openGoalDialog());
+$("#goal-account").addEventListener("change", syncGoalSaved);
+
+$("#goal-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const err = $("#goal-error");
+  const fail = (msg) => { err.textContent = msg; err.hidden = false; };
+  const name = $("#goal-name").value.trim();
+  const { amount: target } = readAmount($("#goal-target").value);
+  const saved = readAmount($("#goal-saved").value);
+  if (!name) return fail("ใส่ชื่อเป้าหมาย");
+  if (!target) return fail("ใส่จำนวนเงินเป้าหมายที่มากกว่า 0");
+  if (!saved.valid) return fail("ยอดที่เก็บได้ต้องเป็นจำนวนเงิน");
+  const account_id = $("#goal-account").value || null;
+  const body = { name, target: target.toFixed(2), deadline: $("#goal-deadline").value, account_id, color: $("#goal-color").value };
+  if (!account_id) body.saved = saved.amount ? saved.amount.toFixed(2) : "0";
+  try {
+    if (editingGoalId) await rpc("goals.update", { id: editingGoalId, ...body, archived: $("#goal-archived").checked });
+    else await rpc("goals.create", body);
+    toast(editingGoalId ? "บันทึกเป้าหมายแล้ว" : `ตั้งเป้า “${name}” แล้ว`);
+    goalDialog.close();
+    await loadAccountsView();
+  } catch (x) {
+    fail(x.message);
+  }
+});
+
+$("#goal-delete").addEventListener("click", async () => {
+  const g = acctView.goals.find((x) => x.id === editingGoalId);
+  if (!g || !confirm(`ลบเป้าหมาย “${g.name}” ? (เงินในบัญชีไม่ถูกลบ)`)) return;
+  try {
+    await rpc("goals.delete", { id: g.id });
+    toast("ลบเป้าหมายแล้ว");
+    goalDialog.close();
+    await loadAccountsView();
+  } catch (err) {
+    toast(err.message, true);
+  }
+});

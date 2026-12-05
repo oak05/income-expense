@@ -34,7 +34,7 @@
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-chart"/></svg>รายงานทั้งปี
         </button>
         <button class="nav-item" type="button" data-view="accounts">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชี
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชีและเป้าหมาย
         </button>
         <a class="nav-item" href="/receipts.html">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-scan"/></svg>สแกนใบเสร็จ
@@ -93,7 +93,7 @@
           </button>
           <div class="menu" id="more-menu" hidden>
             <button class="menu-item" type="button" data-view="accounts">
-              <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชี
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชีและเป้าหมาย
             </button>
             <button class="menu-item" type="button" data-open="recurring">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-repeat"/></svg>รายการประจำ
@@ -279,8 +279,8 @@
           </section>
         </section>
 
-        <!-- ============ Accounts ============ -->
-        <section class="view" id="view-accounts" aria-label="บัญชี" hidden>
+        <!-- ============ Accounts & goals ============ -->
+        <section class="view" id="view-accounts" aria-label="บัญชีและเป้าหมาย" hidden>
           <article class="hero hero-compact" aria-labelledby="networth-label">
             <p class="hero-label" id="networth-label">เงินทั้งหมดทุกบัญชี</p>
             <p class="hero-value num" id="networth">—</p>
@@ -302,6 +302,16 @@
             </details>
           </section>
 
+          <section class="card" aria-labelledby="goal-title">
+            <header class="card-head">
+              <h2 id="goal-title">เป้าหมายการออม</h2>
+              <button class="btn btn-sm btn-ghost" type="button" id="goal-add"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-plus"/></svg>ตั้งเป้าหมาย</button>
+            </header>
+            <ul class="goal-list" id="goal-list"></ul>
+            <div class="budget-empty" id="goal-empty" hidden>
+              <p>ตั้งเป้า เช่น “เที่ยวญี่ปุ่น ฿30,000 ภายในมิถุนายน” แล้วดูว่าต้องเก็บเดือนละเท่าไร</p>
+            </div>
+          </section>
 
           <section class="card" aria-labelledby="rec-mini-title">
             <header class="card-head">
@@ -586,6 +596,48 @@
       <footer class="sheet-foot">
         <button class="btn btn-secondary" value="cancel">ยกเลิก</button>
         <button class="btn btn-danger-solid" value="confirm">ย้ายรายการและลบบัญชี</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============ Goal ============ -->
+  <dialog class="sheet sheet-sm" id="goal-dialog" aria-labelledby="goal-dialog-title">
+    <form id="goal-form" autocomplete="off" novalidate>
+      <header class="sheet-head">
+        <h2 id="goal-dialog-title">ตั้งเป้าหมาย</h2>
+        <button class="icon-btn" type="button" data-close aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-close"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <div class="field">
+          <label class="field-label" for="goal-name">เป้าหมาย</label>
+          <input class="input" id="goal-name" maxlength="80" placeholder="เช่น เที่ยวญี่ปุ่น, เงินสำรองฉุกเฉิน" required>
+        </div>
+        <div class="account-row">
+          <div class="field">
+            <label class="field-label" for="goal-target">จำนวนเงิน</label>
+            <input class="input num" id="goal-target" inputmode="decimal" placeholder="0.00" required>
+          </div>
+          <div class="field">
+            <label class="field-label" for="goal-deadline">ภายในวันที่ <span class="optional">(ไม่บังคับ)</span></label>
+            <input class="input" type="date" id="goal-deadline">
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="goal-account">นับยอดจาก</label>
+          <select class="input" id="goal-account"></select>
+          <span class="field-hint">เลือกบัญชีเงินออมที่แยกไว้สำหรับเป้านี้ หรือเก็บยอดเองด้วยปุ่ม “เพิ่มเงิน”</span>
+        </div>
+        <div class="field" id="goal-saved-field">
+          <label class="field-label" for="goal-saved">เก็บได้แล้ว</label>
+          <input class="input num" id="goal-saved" inputmode="decimal" placeholder="0.00">
+        </div>
+        <input class="color-input" type="color" id="goal-color" value="#2F5BEA" aria-label="สี">
+        <label class="switch" id="goal-archived-wrap" hidden><input type="checkbox" role="switch" id="goal-archived"><span class="switch-track" aria-hidden="true"></span>สำเร็จแล้ว / เก็บเข้าคลัง</label>
+        <p class="form-error" id="goal-error" role="alert" hidden></p>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn btn-danger" type="button" id="goal-delete" hidden><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#i-trash"/></svg>ลบ</button>
+        <button class="btn btn-primary" type="submit">บันทึก</button>
       </footer>
     </form>
   </dialog>

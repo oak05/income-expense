@@ -1,7 +1,7 @@
 "use strict";
 /* Ledger app (cloud): overview / transactions / year views + entry sheet. Data comes from rpc() in common.js. */
 
-const VIEWS = { overview: "ภาพรวม", tx: "รายการทั้งหมด", year: "รายงานทั้งปี", accounts: "บัญชี" };
+const VIEWS = { overview: "ภาพรวม", tx: "รายการทั้งหมด", year: "รายงานทั้งปี", accounts: "บัญชีและเป้าหมาย" };
 const dayLong = new Intl.DateTimeFormat("th-TH", { weekday: "long", day: "numeric", month: "long" });
 const dayShort = new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short" });
 const AMOUNT_HINT = "พิมพ์ 45+60 ได้ ระบบจะรวมให้";
@@ -615,7 +615,7 @@ $("#entry-close").addEventListener("click", () => entryDialog.close());
 form.addEventListener("change", (e) => {
   if (e.target.name === "type") {
     if (e.target.value === "transfer") {
-      if (openAccounts().length < 2) toast("เพิ่มบัญชีที่สองก่อน (เมนู “บัญชี”) จึงจะโอนระหว่างบัญชีได้", true);
+      if (openAccounts().length < 2) toast("เพิ่มบัญชีที่สองก่อน (เมนู “บัญชีและเป้าหมาย”) จึงจะโอนระหว่างบัญชีได้", true);
       pickTransferDefaults();
     }
     renderChips();
