@@ -13,6 +13,7 @@ const ALLOWED = new Set([
   "receipts.list", "receipts.upload", "receipts.update", "receipts.delete", "receipts.commit",
   "accounts.list", "accounts.create", "accounts.update", "accounts.delete",
   "transfers.create", "transfers.update", "transfers.delete",
+  "recurring.list", "recurring.create", "recurring.update", "recurring.delete", "recurring.run", "recurring.post", "recurring.skip",
 ]);
 const MAX_BODY = 4 * 1024 * 1024; // Vercel refuses bodies over 4.5 MB before they reach this code
 

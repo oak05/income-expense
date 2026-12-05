@@ -1,19 +1,29 @@
 "use strict";
-/* Accounts view: every account's balance and transfers.
+/* Accounts view: every account's balance, transfers and upcoming recurring entries.
    Runs on the ledger page after app.js (uses its state, rpc() and helpers). */
 
 const KIND_TH = { cash: "เงินสด", bank: "บัญชีธนาคาร", savings: "บัญชีเงินออม", credit: "บัตรเครดิต", ewallet: "e-Wallet", investment: "การลงทุน", other: "อื่นๆ" };
 const KIND_ICON = { cash: "wallet", bank: "bank", savings: "target", credit: "file", ewallet: "wallet", investment: "chart", other: "wallet" };
+const FREQ_TH = { weekly: "สัปดาห์", monthly: "เดือน", yearly: "ปี" };
+const acctView = { recurring: [] };
+const dateShort = new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", year: "2-digit" });
 
 async function loadAccountsView() {
   try {
-    state.accounts = await rpc("accounts.list");
+    const [accounts, recurring] = await Promise.all([rpc("accounts.list"), rpc("recurring.list")]);
+    state.accounts = accounts;
+    acctView.recurring = recurring;
     renderAccountOptions();
     renderAccountFilter();
     renderAccountsView();
   } catch (e) {
     toast(e.message, true);
   }
+}
+
+/** "every month" / "every 2 weeks" */
+function everyText(r) {
+  return `ทุก${r.every > 1 ? ` ${r.every} ` : ""}${FREQ_TH[r.freq]}`;
 }
 
 function accountRowHTML(a) {
@@ -40,6 +50,14 @@ function renderAccountsView() {
   $("#acct-list").innerHTML = open.map(accountRowHTML).join("");
   $("#acct-closed-wrap").hidden = closed.length === 0;
   $("#acct-closed").innerHTML = closed.map(accountRowHTML).join("");
+
+  const upcoming = acctView.recurring.filter((r) => r.active && !r.finished).slice(0, 6);
+  $("#rec-mini").innerHTML = upcoming.length ? upcoming.map((r) => `<li class="rec-mini-row">
+      <span class="tx-ico">${icon(r.type === "transfer" ? "swap" : r.type === "income" ? "in" : "out")}</span>
+      <span class="tx-main"><span class="tx-title">${esc(r.note || r.category_name || `โอน ${r.account_name} → ${r.to_account_name}`)}</span>
+        <span class="tx-meta"><span>${everyText(r)}</span><i class="sep"></i><span>ครั้งถัดไป ${dateShort.format(parseISO(r.next_date))}</span>${r.auto ? "" : '<i class="sep"></i><span>ถามก่อน</span>'}</span></span>
+      <span class="tx-amt num${r.type === "income" ? " in" : ""}">${r.type === "income" ? "+" : r.type === "expense" ? "−" : ""}฿${fmt(r.amount)}</span>
+    </li>`).join("") : `<li class="empty-line">ยังไม่มีรายการประจำ — ตั้งได้ตอนจดรายการ (“ทำซ้ำ”) หรือกด “จัดการ”</li>`;
 }
 
 $("#view-accounts").addEventListener("click", (e) => {

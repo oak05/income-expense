@@ -1,4 +1,4 @@
-// Accounts and transfers (migration 0007), in PGlite, called the way PostgREST calls them.
+// Accounts and transfers, recurring entries (migrations 0007–0008), in PGlite, called the way PostgREST calls them.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createDb, createUser, callApi } from "../dev/pg.mjs";
@@ -133,4 +133,101 @@ test("CSV import: an account column goes to that account, unknown ones are creat
   const again = await call("transactions.import", { rows: [{ line: 2, date: "2026-11-03", type: "expense", category: "อาหารและเครื่องดื่ม", amount: "70", note: "b" }] });
   assert.equal(again.skipped_duplicates, 1, "the account is not part of the duplicate check");
   assert.equal(cash.name, "เงินสด");
+});
+
+/* ---------- recurring ---------- */
+
+test("recurring: automatic items post every due occurrence up to today, anchored to the start day", async () => {
+  const { call, cats, cash, today } = await start();
+  const start31 = addMonths(today, -3).slice(0, 8) + "28";
+  const rent = await call("recurring.create", { type: "expense", amount: "8000", category_id: cats["expense:ที่พัก / ค่าเช่า"],
+    account_id: cash.id, note: "ค่าเช่า", freq: "monthly", start_date: start31 });
+  assert.equal(rent.next_date, start31);
+  const first = await call("recurring.run");
+  assert.ok(first.posted >= 3 && first.posted <= 4, `posted ${first.posted}`);
+  assert.equal(first.today, today);
+  const second = await call("recurring.run");
+  assert.equal(second.posted, 0, "running again posts nothing new");
+  const txs = (await call("transactions.list", {})).filter((t) => t.recurring_id === rent.id);
+  assert.equal(txs.length, first.posted);
+  assert.ok(txs.every((t) => t.date.endsWith("-28") && t.note === "ค่าเช่า" && t.amount === 8000));
+  const after = (await call("recurring.list"))[0];
+  assert.ok(after.next_date > today);
+});
+
+test("recurring: the 31st becomes the last day of shorter months; weekly and yearly", async () => {
+  const { db } = await start();
+  const r = await db.query(`select to_char(private.recur_date(row(1, null, 'expense', 1, 1, 1, null, '', 'monthly', 1,
+      date '2026-01-31', null, 0, true, true, now())::public.recurring, k), 'YYYY-MM-DD') as d from generate_series(0, 3) k`);
+  assert.deepEqual(r.rows.map((x) => x.d), ["2026-01-31", "2026-02-28", "2026-03-31", "2026-04-30"]);
+  const w = await db.query(`select to_char(private.recur_date(row(1, null, 'expense', 1, 1, 1, null, '', 'weekly', 2,
+      date '2026-01-01', null, 0, true, true, now())::public.recurring, 3), 'YYYY-MM-DD') as d`);
+  assert.equal(w.rows[0].d, "2026-02-12");
+  const y = await db.query(`select to_char(private.recur_date(row(1, null, 'expense', 1, 1, 1, null, '', 'yearly', 1,
+      date '2024-02-29', null, 0, true, true, now())::public.recurring, 1), 'YYYY-MM-DD') as d`);
+  assert.equal(y.rows[0].d, "2025-02-28");
+});
+
+test("recurring: manual items wait to be confirmed (amount can change) or skipped; end date stops them", async () => {
+  const { call, cats, cash, today } = await start();
+  const bank = await call("accounts.create", { name: "KBank" });
+  const bill = await call("recurring.create", { type: "expense", amount: "900", category_id: cats["expense:ค่าน้ำ ค่าไฟ ค่าเน็ต"],
+    account_id: cash.id, note: "ค่าไฟ", freq: "monthly", start_date: addMonths(today, -1), auto: false });
+  const save = await call("recurring.create", { type: "transfer", amount: "3000", account_id: cash.id, to_account_id: bank.id,
+    freq: "monthly", start_date: addMonths(today, -1), end_date: addMonths(today, -1), auto: false });
+  const run = await call("recurring.run");
+  assert.equal(run.posted, 0);
+  assert.deepEqual(run.due.map((d) => d.id), [bill.id, save.id]);
+
+  const posted = await call("recurring.post", { id: bill.id, amount: "1234.50" });
+  assert.deepEqual([posted.type, posted.amount, posted.date], ["expense", 1234.5, addMonths(today, -1)]);
+  assert.equal(posted.recurring.next_date, addMonths(addMonths(today, -1), 1));
+  const tx = (await call("transactions.list", {}))[0];
+  assert.deepEqual([tx.amount, tx.recurring_id, tx.note], [1234.5, bill.id, "ค่าไฟ"]);
+
+  const p2 = await call("recurring.post", { id: save.id });
+  assert.equal(p2.type, "transfer");
+  assert.equal((await call("accounts.list")).find((x) => x.id === bank.id).balance, 3000);
+  await rejects(call("recurring.post", { id: save.id }), 409, /สิ้นสุดแล้ว/);
+  assert.equal((await call("recurring.list")).find((x) => x.id === save.id).finished, true);
+
+  const skipped = await call("recurring.skip", { id: bill.id });
+  assert.equal(skipped.done_count, 2);
+  assert.equal((await call("transactions.list", {})).length, 1, "skipping posts nothing");
+});
+
+test("recurring: validation, linking the entry just saved, schedule change, delete keeps posted entries", async () => {
+  const { call, cash, food, salary, add } = await start();
+  const base = { type: "expense", amount: "100", category_id: food, account_id: cash.id, freq: "monthly", start_date: "2026-11-05" };
+  await rejects(call("recurring.create", { ...base, type: "gift" }), 422, /ประเภท/);
+  await rejects(call("recurring.create", { ...base, category_id: salary }), 400, /ไม่ตรง/);
+  await rejects(call("recurring.create", { ...base, freq: "daily" }), 422, /ความถี่/);
+  await rejects(call("recurring.create", { ...base, every: "30" }), 422);
+  await rejects(call("recurring.create", { ...base, end_date: "2026-01-01" }), 400, /วันสิ้นสุด/);
+  await rejects(call("recurring.create", { ...base, type: "transfer", to_account_id: cash.id }), 400, /คนละบัญชี/);
+
+  const tx = await add("expense", 100, "2026-11-05");
+  const r = await call("recurring.create", { ...base, link_transaction_id: tx.id });
+  assert.deepEqual([r.done_count, r.next_date], [1, "2026-12-05"]);
+  assert.equal((await call("transactions.list", {}))[0].recurring_id, r.id);
+
+  const up = await call("recurring.update", { id: r.id, freq: "weekly", next_date: "2027-01-04", amount: "120" });
+  assert.deepEqual([up.freq, up.next_date, up.amount, up.done_count], ["weekly", "2027-01-04", 120, 0]);
+  assert.deepEqual(await call("recurring.delete", { id: r.id }), { ok: true });
+  const kept = await call("transactions.list", {});
+  assert.deepEqual([kept.length, kept[0].recurring_id], [1, null]);
+});
+
+test("recurring: deleting a category moves its series; B cannot touch A's series", async () => {
+  const { call, callB, cats, cash, food } = await start();
+  const coffee = await call("categories.create", { name: "กาแฟ", type: "expense", color: "#112233" });
+  const r = await call("recurring.create", { type: "expense", amount: "50", category_id: coffee.id, account_id: cash.id, freq: "weekly", start_date: "2030-01-01" });
+  await rejects(call("categories.delete", { id: coffee.id }), 409, /1 รายการ/);
+  await call("categories.delete", { id: coffee.id, move_to: food });
+  assert.equal((await call("recurring.list"))[0].category_id, food);
+  await rejects(callB("recurring.update", { id: r.id, amount: "1" }), 404);
+  await rejects(callB("recurring.post", { id: r.id }), 404);
+  await rejects(callB("recurring.delete", { id: r.id }), 404);
+  assert.equal((await callB("recurring.list")).length, 0);
+  assert.equal(cats["expense:อื่นๆ"] > 0, true);
 });

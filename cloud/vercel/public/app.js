@@ -203,6 +203,7 @@ function txRowHTML(t, withDate = false) {
   else if (!withDate) meta.push(`<span>${TYPE_TH[t.type]}</span>`);
   if (state.accounts.length > 1 && t.account_name && !state.filters.account) meta.push(`<span>${esc(t.account_name)}</span>`);
   if (t.receipt_id) meta.push(`<span class="has-receipt">${icon("clip")}ใบเสร็จ</span>`);
+  if (t.recurring_id) meta.push(`<span class="has-receipt" title="รายการประจำ">${icon("repeat")}</span>`);
   const cls = ["tx-row"];
   if (t.id === state.editingId) cls.push("selected");
   if (t.id === state.highlightId) cls.push("new");
@@ -223,6 +224,7 @@ function transferRowHTML(x, delta = 0, withDate = false) {
   const meta = [];
   if (withDate) meta.push(`<span>${esc(dayShort.format(d))}</span>`);
   meta.push(`<span>${esc(x.from_name)} → ${esc(x.to_name)}</span>`);
+  if (x.recurring_id) meta.push(`<span class="has-receipt" title="รายการประจำ">${icon("repeat")}</span>`);
   const sign = delta > 0 ? "+" : delta < 0 ? "−" : "";
   const label = `${d.getDate()} ${monthShort.format(d)} โอน ${x.from_name} ไป ${x.to_name} ${fmt(x.amount)} บาท ${x.note}`;
   return `<li><button type="button" class="tx-row is-transfer" data-transfer-id="${x.id}" aria-label="${esc(label)} — แก้ไข">
@@ -431,11 +433,22 @@ function updateFormMode() {
   $("#category-field").hidden = isTransfer;
   $("#to-account-field").hidden = !isTransfer;
   $("#account-label").textContent = isTransfer ? "จากบัญชี" : "บัญชี";
+  $("#repeat-field").hidden = editing;
+  $("#repeat-auto-wrap").hidden = !form.elements.repeat.value;
   // an entry stays an entry and a transfer stays a transfer while being edited
   for (const r of form.querySelectorAll('input[name="type"]')) {
     r.disabled = (state.editingId && r.value === "transfer") || (state.editingTransferId && r.value !== "transfer");
   }
+  updateMoreSummary();
   updateBudgetHint();
+}
+
+/** "· ทุกเดือน" next to the closed options. */
+function updateMoreSummary() {
+  const parts = [];
+  const rep = form.elements.repeat;
+  if (rep.value && !$("#repeat-field").hidden) parts.push(rep.selectedOptions[0].textContent);
+  $("#more-opts-sum").textContent = parts.length ? "· " + parts.join(" · ") : "";
 }
 
 /* budget line under the category chips: "งบอาหาร พ.ย.: เหลือ ฿1,250.00 → หลังบันทึก ฿1,205.00" */
@@ -509,6 +522,9 @@ function resetForm({ keepDate = true } = {}) {
   $("#edit-receipt-link").hidden = true;
   form.elements.amount.value = "";
   form.elements.note.value = "";
+  form.elements.repeat.value = "";
+  $("#repeat-auto").checked = true;
+  $("#more-opts").open = false;
   renderAccountOptions();
   if (state.lastAccount) form.elements.account.value = String(state.lastAccount);
   if (currentType() === "transfer") form.elements.type.value = "expense";
@@ -605,6 +621,7 @@ form.addEventListener("change", (e) => {
     renderChips();
     updateFormMode();
   }
+  if (e.target.name === "repeat") { $("#repeat-auto-wrap").hidden = !e.target.value; updateMoreSummary(); }
   if (e.target.name === "account") {
     state.lastAccount = Number(e.target.value);
     if (currentType() === "transfer") pickTransferDefaults();
@@ -674,6 +691,7 @@ form.addEventListener("submit", async (e) => {
   const payload = isTransfer
     ? { from_account_id: account_id, to_account_id, amount: amount.toFixed(2), date, note }
     : { type, amount: amount.toFixed(2), category_id, date, note, account_id };
+  const repeat = !editing && form.elements.repeat.value;
   const buttons = $$('#tx-form [type="submit"]');
   buttons.forEach((b) => { b.disabled = true; });
   try {
@@ -681,10 +699,22 @@ form.addEventListener("submit", async (e) => {
     const saved = editing
       ? await rpc(`${kind}.update`, { id: editing, ...payload })
       : await rpc(`${kind}.create`, payload);
+    let repeatNote = "";
+    if (repeat) {
+      try {
+        await rpc("recurring.create", {
+          type, amount: amount.toFixed(2), note, freq: repeat, start_date: date, auto: $("#repeat-auto").checked,
+          account_id, ...(isTransfer ? { to_account_id, link_transfer_id: saved.id } : { category_id, link_transaction_id: saved.id }),
+        });
+        repeatNote = " · ตั้งเป็นรายการประจำแล้ว";
+      } catch (err) {
+        toast(`บันทึกแล้ว แต่ตั้งรายการประจำไม่สำเร็จ: ${err.message}`, true);
+      }
+    }
     state.lastAccount = account_id;
     const otherMonth = saved.date.slice(0, 7) !== state.month;
     toast((editing ? "บันทึกการแก้ไขแล้ว" : `บันทึก${TYPE_TH[type]} ฿${fmt(amount)} แล้ว`)
-      + (otherMonth ? ` (อยู่ใน${monthName(saved.date.slice(0, 7))})` : ""));
+      + (otherMonth ? ` (อยู่ใน${monthName(saved.date.slice(0, 7))})` : "") + repeatNote);
     if (!isTransfer) state.highlightId = saved.id;
     if (again) {
       resetForm();
@@ -694,6 +724,7 @@ form.addEventListener("submit", async (e) => {
       entryDialog.close();
     }
     await refreshAfterChange();
+    if (repeat && typeof refreshRecurring === "function") refreshRecurring();
   } catch (err) {
     showFormError(err.message);
   } finally {
@@ -904,6 +935,8 @@ function openPanel(name) {
   if (name === "categories") {
     renderCategoryDialog();
     catDialog.showModal();
+  } else if (name === "recurring") {
+    openRecurringDialog();
   } else if (name === "data") {
     $("#import-result").textContent = "";
     $("#export-result").textContent = "";
@@ -1120,7 +1153,7 @@ $("#import-file").addEventListener("change", async (e) => {
 });
 
 /* ===================== start ===================== */
-// runs after every script of the page has loaded (accounts.js adds to this one)
+// runs after every script of the page has loaded (accounts.js and recurring.js add to this one)
 document.addEventListener("DOMContentLoaded", async function init() {
   setDate(0);
   updateFormMode();
@@ -1130,6 +1163,7 @@ document.addEventListener("DOMContentLoaded", async function init() {
   } catch (e) {
     toast(e.message, true);
   }
+  await runRecurring(); // posts what is due before the month is shown
   await loadMonth();
   if (state.openNew) openEntry();
 });

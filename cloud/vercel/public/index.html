@@ -45,6 +45,9 @@
         <button class="nav-item" type="button" data-open="categories">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-tag"/></svg>หมวดหมู่
         </button>
+        <button class="nav-item" type="button" data-open="recurring">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-repeat"/></svg>รายการประจำ
+        </button>
         <button class="nav-item" type="button" data-open="data">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-database"/></svg>นำเข้า / ส่งออก
         </button>
@@ -92,6 +95,9 @@
             <button class="menu-item" type="button" data-view="accounts">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชี
             </button>
+            <button class="menu-item" type="button" data-open="recurring">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-repeat"/></svg>รายการประจำ
+            </button>
             <button class="menu-item" type="button" data-open="categories">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-tag"/></svg>หมวดหมู่
             </button>
@@ -120,6 +126,14 @@
 
         <!-- ============ Overview ============ -->
         <section class="view" id="view-overview" aria-label="ภาพรวม">
+          <section class="card due-card" id="due-card" aria-labelledby="due-title" hidden>
+            <header class="card-head">
+              <h2 id="due-title">รายการประจำรอยืนยัน</h2>
+              <button class="btn btn-sm btn-ghost" type="button" data-open="recurring">จัดการ</button>
+            </header>
+            <ul class="due-list" id="due-list"></ul>
+          </section>
+
           <div class="kpis">
             <article class="hero" aria-labelledby="hero-label">
               <p class="hero-label" id="hero-label">คงเหลือเดือนนี้</p>
@@ -288,6 +302,14 @@
             </details>
           </section>
 
+
+          <section class="card" aria-labelledby="rec-mini-title">
+            <header class="card-head">
+              <h2 id="rec-mini-title">รายการประจำ</h2>
+              <button class="btn btn-sm btn-ghost" type="button" data-open="recurring">จัดการ</button>
+            </header>
+            <ul class="tx-list" id="rec-mini"></ul>
+          </section>
         </section>
 
       </main>
@@ -375,6 +397,21 @@
           <datalist id="note-suggestions"></datalist>
         </div>
 
+        <details class="more-opts" id="more-opts">
+          <summary>ทำซ้ำ <span class="more-opts-sum" id="more-opts-sum"></span></summary>
+          <div class="more-opts-body">
+            <div class="field" id="repeat-field">
+              <label class="field-label" for="repeat">ทำซ้ำ</label>
+              <select class="input" id="repeat" name="repeat">
+                <option value="">ไม่ทำซ้ำ</option>
+                <option value="monthly">ทุกเดือน</option>
+                <option value="weekly">ทุกสัปดาห์</option>
+                <option value="yearly">ทุกปี</option>
+              </select>
+              <label class="switch" id="repeat-auto-wrap" hidden><input type="checkbox" role="switch" id="repeat-auto" checked><span class="switch-track" aria-hidden="true"></span>บันทึกให้เองเมื่อถึงวัน (ปิด = ถามก่อน)</label>
+            </div>
+          </div>
+        </details>
 
         <p class="form-error" id="form-error" role="alert" hidden></p>
       </div>
@@ -553,6 +590,41 @@
     </form>
   </dialog>
 
+  <!-- ============ Recurring ============ -->
+  <dialog class="sheet" id="recurring-dialog" aria-labelledby="rec-title">
+    <header class="sheet-head">
+      <h2 id="rec-title">รายการประจำ</h2>
+      <button class="icon-btn" type="button" data-close aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-close"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <p class="field-hint">ค่าเช่า เงินเดือน ค่าสมาชิก หรือโอนเข้าบัญชีออมทุกเดือน — แบบ “อัตโนมัติ” จะลงสมุดให้เองเมื่อเปิดแอปในวันที่ถึงกำหนด แบบ “ถามก่อน” จะขึ้นให้ยืนยันในหน้าภาพรวม (แก้ยอดได้ เช่น ค่าไฟ)</p>
+      <ul class="tx-list rec-list" id="rec-list"></ul>
+      <form class="rec-form" id="rec-form" autocomplete="off" novalidate>
+        <h3 class="section-title" id="rec-form-title">เพิ่มรายการประจำ</h3>
+        <div class="rec-grid">
+          <label class="field"><span class="field-label">ประเภท</span>
+            <select class="input" id="rec-type"><option value="expense">รายจ่าย</option><option value="income">รายรับ</option><option value="transfer">โอนระหว่างบัญชี</option></select></label>
+          <label class="field"><span class="field-label">จำนวนเงิน</span><input class="input num" id="rec-amount" inputmode="decimal" placeholder="0.00"></label>
+          <label class="field" id="rec-category-field"><span class="field-label">หมวดหมู่</span><select class="input" id="rec-category"></select></label>
+          <label class="field"><span class="field-label" id="rec-account-label">บัญชี</span><select class="input" id="rec-account"></select></label>
+          <label class="field" id="rec-to-field" hidden><span class="field-label">ไปยังบัญชี</span><select class="input" id="rec-to"></select></label>
+          <label class="field"><span class="field-label">หมายเหตุ</span><input class="input" id="rec-note" maxlength="500" placeholder="เช่น ค่าเช่าห้อง, Netflix"></label>
+          <label class="field"><span class="field-label">ทุก</span>
+            <span class="date-row"><input class="input num rec-every" id="rec-every" type="number" min="1" max="24" value="1" aria-label="ทุกกี่ครั้ง">
+            <select class="input" id="rec-freq"><option value="monthly">เดือน</option><option value="weekly">สัปดาห์</option><option value="yearly">ปี</option></select></span></label>
+          <label class="field"><span class="field-label" id="rec-start-label">ครั้งถัดไป</span><input class="input" type="date" id="rec-start"></label>
+          <label class="field"><span class="field-label">สิ้นสุด <span class="optional">(ไม่บังคับ)</span></span><input class="input" type="date" id="rec-end"></label>
+        </div>
+        <label class="switch"><input type="checkbox" role="switch" id="rec-auto" checked><span class="switch-track" aria-hidden="true"></span>ลงสมุดให้เองเมื่อถึงวัน</label>
+        <p class="form-error" id="rec-error" role="alert" hidden></p>
+        <div class="data-actions">
+          <button class="btn btn-primary" type="submit" id="rec-save">เพิ่ม</button>
+          <button class="btn btn-secondary" type="button" id="rec-cancel" hidden>ยกเลิกการแก้ไข</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="/vendor/chart.umd.min.js"></script>
@@ -560,5 +632,6 @@
   <script src="/csv.js?v=3.1.0"></script>
   <script src="/app.js?v=3.1.0"></script>
   <script src="/accounts.js?v=3.1.0"></script>
+  <script src="/recurring.js?v=3.1.0"></script>
 </body>
 </html>
