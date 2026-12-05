@@ -535,7 +535,7 @@ dialog.sheet {
   overflow: hidden;
 }
 dialog.sheet[open] { display: flex; flex-direction: column; animation: sheet-up var(--dur-2) var(--ease); }
-dialog.sheet > form:not([method="dialog"]), dialog.sheet > form#cat-delete-form { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+dialog.sheet > form:not([method="dialog"]), dialog.sheet > form#cat-delete-form, dialog.sheet > form#acct-move-form { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
 dialog::backdrop { background: var(--color-scrim); animation: fade-in var(--dur-2) var(--ease); }
 .sheet-head {
   position: relative; display: flex; align-items: center; gap: var(--space-2);
@@ -899,3 +899,45 @@ div.slip-thumb { cursor: default; }
   padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
   background: var(--color-income-soft); color: var(--color-income); font-size: var(--text-sm); font-weight: 500;
 }
+
+/* =====================================================================
+   v3.1: accounts & transfers, recurring entries, duplicate slips, goals, tax
+   ===================================================================== */
+
+/* ---------- accounts & transfers ---------- */
+/* the month switcher belongs to month views only */
+body[data-page="accounts"] .topbar .month-switch, body[data-page="accounts"] #this-month { display: none; }
+body[data-page="accounts"] .topbar .menu-wrap { margin-left: auto; }
+
+/* entry sheet: three types and the account pickers */
+.segmented-type { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.segmented-type .tr input:checked + span { color: var(--color-primary); }
+.segmented input:disabled + span { opacity: .4; cursor: not-allowed; }
+.account-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-3); }
+#tx-form[data-type="transfer"] #submit-btn { background: var(--color-primary); }
+dialog .switch { white-space: normal; }
+
+/* ledger: transfers and amounts below zero */
+.tx-row.is-transfer .tx-ico { --c: var(--color-primary); }
+.tx-amt.neg, .hero-value.neg { color: var(--color-expense); }
+.hero .hero-value.neg { color: var(--color-hero-bad); }
+
+/* accounts view */
+.acct-list { list-style: none; margin: 0; padding: 0; }
+.hero-compact { padding: var(--space-4) var(--space-5); }
+.hero-compact .hero-value { font-size: var(--text-2xl); }
+.card-actions { display: flex; gap: var(--space-1); flex-wrap: wrap; }
+.acct-row {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+  width: 100%; min-height: 60px; padding: var(--space-2); border: 0; border-radius: var(--radius-md);
+  background: transparent; text-align: left; cursor: pointer; transition: background-color var(--dur-1) var(--ease);
+}
+.acct-row:hover { background: var(--color-surface-2); }
+.acct-ico {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--c) 16%, var(--color-surface)); color: color-mix(in srgb, var(--c) 80%, var(--color-text));
+}
+.acct-ico .icon { width: 18px; height: 18px; }
+.acct-closed { margin-top: var(--space-2); }
+.acct-closed summary { cursor: pointer; font-size: var(--text-sm); color: var(--color-text-muted); padding: var(--space-2); }
+.acct-closed .acct-row { opacity: .65; }

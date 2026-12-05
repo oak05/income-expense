@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">
   <title>สมุดรายรับรายจ่าย</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='8' fill='%232F5BEA'/%3E%3Cpath d='M10 20.5l4-4.5 3 3 5-6.5' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/style.css?v=3.0.0">
+  <link rel="stylesheet" href="/style.css?v=3.1.0">
 </head>
 <body>
   <a class="skip" href="#main">ข้ามไปที่เนื้อหา</a>
@@ -32,6 +32,9 @@
         </button>
         <button class="nav-item" type="button" data-view="year">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-chart"/></svg>รายงานทั้งปี
+        </button>
+        <button class="nav-item" type="button" data-view="accounts">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชี
         </button>
         <a class="nav-item" href="/receipts.html">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-scan"/></svg>สแกนใบเสร็จ
@@ -86,6 +89,9 @@
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-more"/></svg>
           </button>
           <div class="menu" id="more-menu" hidden>
+            <button class="menu-item" type="button" data-view="accounts">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชี
+            </button>
             <button class="menu-item" type="button" data-open="categories">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-tag"/></svg>หมวดหมู่
             </button>
@@ -216,6 +222,10 @@
                 <span class="sr-only">หมวดหมู่</span>
                 <select id="f-category"><option value="">ทุกหมวดหมู่</option></select>
               </label>
+              <label class="select-wrap">
+                <span class="sr-only">บัญชี</span>
+                <select id="f-account"><option value="">ทุกบัญชี</option></select>
+              </label>
               <button class="btn btn-sm btn-secondary" id="export-month" type="button">
                 <svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#i-download"/></svg>CSV
               </button>
@@ -254,6 +264,32 @@
             <ol class="bars" id="year-top"></ol>
           </section>
         </section>
+
+        <!-- ============ Accounts ============ -->
+        <section class="view" id="view-accounts" aria-label="บัญชี" hidden>
+          <article class="hero hero-compact" aria-labelledby="networth-label">
+            <p class="hero-label" id="networth-label">เงินทั้งหมดทุกบัญชี</p>
+            <p class="hero-value num" id="networth">—</p>
+            <p class="hero-note" id="networth-note">&nbsp;</p>
+          </article>
+
+          <section class="card" aria-labelledby="acct-title">
+            <header class="card-head">
+              <h2 id="acct-title">บัญชี</h2>
+              <div class="card-actions">
+                <button class="btn btn-sm btn-secondary" type="button" data-open-transfer><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-swap"/></svg>โอนเงิน</button>
+                <button class="btn btn-sm btn-ghost" type="button" id="account-add"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-plus"/></svg>เพิ่มบัญชี</button>
+              </div>
+            </header>
+            <ul class="acct-list" id="acct-list"></ul>
+            <details class="acct-closed" id="acct-closed-wrap" hidden>
+              <summary>บัญชีที่ปิดแล้ว</summary>
+              <ul class="acct-list" id="acct-closed"></ul>
+            </details>
+          </section>
+
+        </section>
+
       </main>
     </div>
   </div>
@@ -294,6 +330,7 @@
         <div class="segmented segmented-type" role="radiogroup" aria-label="ประเภท">
           <label class="out"><input type="radio" name="type" value="expense" checked><span>รายจ่าย</span></label>
           <label class="in"><input type="radio" name="type" value="income"><span>รายรับ</span></label>
+          <label class="tr"><input type="radio" name="type" value="transfer"><span>โอน</span></label>
         </div>
 
         <div class="amount-field">
@@ -306,7 +343,7 @@
           <span class="field-hint" id="amount-hint">พิมพ์ 45+60 ได้ ระบบจะรวมให้</span>
         </div>
 
-        <fieldset class="field">
+        <fieldset class="field" id="category-field">
           <legend class="field-label">หมวดหมู่</legend>
           <div class="chips" id="category-chips" role="radiogroup" aria-label="หมวดหมู่"></div>
           <p class="field-hint budget-hint" id="budget-hint" aria-live="polite" hidden></p>
@@ -321,11 +358,23 @@
           </div>
         </div>
 
+        <div class="account-row">
+          <div class="field">
+            <label class="field-label" for="account" id="account-label">บัญชี</label>
+            <select class="input" id="account" name="account"></select>
+          </div>
+          <div class="field" id="to-account-field" hidden>
+            <label class="field-label" for="to-account">ไปยังบัญชี</label>
+            <select class="input" id="to-account" name="to_account"></select>
+          </div>
+        </div>
+
         <div class="field">
           <label class="field-label" for="note">หมายเหตุ <span class="optional">(ไม่บังคับ)</span></label>
           <input class="input" id="note" name="note" maxlength="500" placeholder="เช่น ข้าวกลางวัน, ค่า BTS" list="note-suggestions">
           <datalist id="note-suggestions"></datalist>
         </div>
+
 
         <p class="form-error" id="form-error" role="alert" hidden></p>
       </div>
@@ -446,11 +495,70 @@
     </form>
   </dialog>
 
+  <!-- ============ Account ============ -->
+  <dialog class="sheet sheet-sm" id="account-dialog" aria-labelledby="account-title">
+    <form id="account-form" autocomplete="off" novalidate>
+      <header class="sheet-head">
+        <h2 id="account-title">เพิ่มบัญชี</h2>
+        <button class="icon-btn" type="button" data-close aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-close"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <div class="field">
+          <label class="field-label" for="acct-name">ชื่อบัญชี</label>
+          <input class="input" id="acct-name" maxlength="50" placeholder="เช่น กสิกร ออมทรัพย์, บัตร KTC, TrueMoney" required>
+        </div>
+        <div class="account-row">
+          <div class="field">
+            <label class="field-label" for="acct-kind">ประเภท</label>
+            <select class="input" id="acct-kind">
+              <option value="cash">เงินสด</option><option value="bank">บัญชีธนาคาร</option><option value="savings">บัญชีเงินออม</option>
+              <option value="credit">บัตรเครดิต</option><option value="ewallet">e-Wallet</option><option value="investment">การลงทุน</option>
+              <option value="other">อื่นๆ</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="acct-color">สี</label>
+            <input class="color-input" type="color" id="acct-color" value="#5B8DB8">
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="acct-opening">ยอดตั้งต้น</label>
+          <input class="input num" id="acct-opening" inputmode="decimal" placeholder="0.00">
+          <span class="field-hint">เงินที่มีอยู่ก่อนเริ่มจด — บัตรเครดิตที่ค้างจ่ายใส่ติดลบ เช่น -2500</span>
+        </div>
+        <label class="switch" id="acct-archived-wrap" hidden><input type="checkbox" role="switch" id="acct-archived"><span class="switch-track" aria-hidden="true"></span>ปิดบัญชีนี้ (ซ่อนจากการจดรายการใหม่)</label>
+        <p class="form-error" id="account-error" role="alert" hidden></p>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn btn-danger" type="button" id="account-delete" hidden><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#i-trash"/></svg>ลบ</button>
+        <button class="btn btn-primary" type="submit">บันทึก</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="sheet sheet-sm" id="acct-move-dialog" aria-labelledby="acct-move-title">
+    <form method="dialog" id="acct-move-form">
+      <header class="sheet-head"><h2 id="acct-move-title">ลบบัญชี</h2></header>
+      <div class="sheet-body">
+        <p id="acct-move-text"></p>
+        <div class="field">
+          <label class="field-label" for="acct-move-target">ย้ายรายการไปที่</label>
+          <select class="input" id="acct-move-target"></select>
+        </div>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn btn-secondary" value="cancel">ยกเลิก</button>
+        <button class="btn btn-danger-solid" value="confirm">ย้ายรายการและลบบัญชี</button>
+      </footer>
+    </form>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="/vendor/chart.umd.min.js"></script>
-  <script src="/common.js?v=3.0.0"></script>
-  <script src="/csv.js?v=3.0.0"></script>
-  <script src="/app.js?v=3.0.0"></script>
+  <script src="/common.js?v=3.1.0"></script>
+  <script src="/csv.js?v=3.1.0"></script>
+  <script src="/app.js?v=3.1.0"></script>
+  <script src="/accounts.js?v=3.1.0"></script>
 </body>
 </html>

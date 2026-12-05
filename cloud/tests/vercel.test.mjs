@@ -65,7 +65,7 @@ test("a signed-in page can read and write through /api/rpc", async () => {
   const month = await (await rpc(cookie, "month.get", { month: "2026-11" })).json();
   assert.equal(month.totals.expense, 59);
   assert.equal(month.transactions[0].note, "BTS");
-  assert.deepEqual(await (await rpc(cookie, "info")).json(), { version: "3.0.0", email: dev.users.a.email });
+  assert.deepEqual(await (await rpc(cookie, "info")).json(), { version: "3.1.0", email: dev.users.a.email });
 });
 
 test("each account sees only its own book through /api/rpc", async () => {
@@ -402,4 +402,21 @@ test("signed-in pages offer change password and delete account, and no Google Sh
   }
   const app = readFileSync(new URL("../vercel/public/app.js", import.meta.url), "utf8");
   assert.ok(!/sheet_url|showSheetLinks/.test(app));
+});
+
+/* ---------- the ledger page's scripts ---------- */
+
+test("every script on the ledger page can share one global scope (no name declared twice)", () => {
+  const dir = new URL("../vercel/public/", import.meta.url);
+  const html = readFileSync(new URL("index.html", dir), "utf8");
+  const scripts = [...html.matchAll(/<script src="\/([a-z-]+\.js)\?/g)].map((m) => m[1]);
+  assert.ok(scripts.includes("accounts.js"));
+  const seen = new Map();
+  for (const file of scripts) {
+    const src = readFileSync(new URL(file, dir), "utf8");
+    for (const m of src.matchAll(/^(?:const|let|var|function|async function|class)\s+([A-Za-z_$][\w$]*)/gm)) {
+      assert.ok(!seen.has(m[1]), `${m[1]} is declared in both ${seen.get(m[1])} and ${file}`);
+      seen.set(m[1], file);
+    }
+  }
 });

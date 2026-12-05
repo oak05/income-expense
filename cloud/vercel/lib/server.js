@@ -1,7 +1,7 @@
 // Shared code for the Vercel Functions in /api: settings, errors, JSON responses and request checks.
 import { createHash } from "node:crypto";
 
-export const VERSION = "3.0.0";
+export const VERSION = "3.1.0";
 
 /** Settings come from Vercel environment variables. Missing ones are reported clearly instead of half-working. */
 export function config() {

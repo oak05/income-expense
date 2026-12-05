@@ -1,14 +1,14 @@
 "use strict";
 /* Ledger app (cloud): overview / transactions / year views + entry sheet. Data comes from rpc() in common.js. */
 
-const VIEWS = { overview: "ภาพรวม", tx: "รายการทั้งหมด", year: "รายงานทั้งปี" };
+const VIEWS = { overview: "ภาพรวม", tx: "รายการทั้งหมด", year: "รายงานทั้งปี", accounts: "บัญชี" };
 const dayLong = new Intl.DateTimeFormat("th-TH", { weekday: "long", day: "numeric", month: "long" });
 const dayShort = new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short" });
 const AMOUNT_HINT = "พิมพ์ 45+60 ได้ ระบบจะรวมให้";
 
-/** "#2026-11", "#2026-11/tx", "#tx" or "#new" (open a new entry; links from the receipts page) */
+/** "#2026-11", "#2026-11/tx", "#tx", "#accounts" or "#new" (open a new entry; links from the receipts page) */
 function readHash() {
-  const m = location.hash.match(/^#(\d{4}-\d{2})?\/?(overview|tx|year|new)?$/);
+  const m = location.hash.match(/^#(\d{4}-\d{2})?\/?(overview|tx|year|accounts|new)?$/);
   const view = m?.[2] || "overview";
   return { month: m?.[1] || thisMonth(), view: view === "new" ? "overview" : view, openNew: view === "new" };
 }
@@ -17,13 +17,17 @@ function readHash() {
 const state = {
   ...readHash(),
   categories: [],
+  accounts: [],
   transactions: [],
+  transfers: [],
   summary: null,
   yearly: null,
   editingId: null,
+  editingTransferId: null,
   lastCategory: { income: null, expense: null },
+  lastAccount: null,
   catType: "expense",
-  filters: { type: "", category: "", q: "" },
+  filters: { type: "", category: "", account: "", q: "" },
   highlightId: null,
   charts: {},
 };
@@ -40,6 +44,19 @@ async function loadCategories() {
   if (state.summary) renderBudgetCard();
   updateBudgetHint();
   if ($("#categories-dialog").open) renderCategoryDialog();
+}
+
+async function loadAccounts() {
+  state.accounts = await rpc("accounts.list");
+  renderAccountOptions();
+  renderAccountFilter();
+  if (state.view === "accounts" && typeof renderAccountsView === "function") renderAccountsView();
+}
+const openAccounts = () => state.accounts.filter((a) => !a.archived);
+
+/** After an entry is saved or deleted: the month and the account balances. */
+async function refreshAfterChange() {
+  await Promise.all([loadMonth(), loadAccounts().catch((e) => toast(e.message, true))]);
 }
 
 async function loadMonth() {
@@ -60,6 +77,7 @@ async function loadMonth() {
     if (m !== state.month) return; // user moved on
     state.summary = data;
     state.transactions = data.transactions;
+    state.transfers = data.transfers || [];
     $("#load-error").hidden = true;
     renderTotals();
     renderBudgetCard();
@@ -97,10 +115,12 @@ function setView(view, { focus = false } = {}) {
   });
   $("#view-title").textContent = VIEWS[view];
   document.title = view === "overview" ? "สมุดรายรับรายจ่าย" : `${VIEWS[view]} — สมุดรายรับรายจ่าย`;
+  document.body.dataset.page = view; // the month switcher hides on views that are not about one month
   writeHash();
   window.scrollTo({ top: 0 });
   if (view === "overview" && state.summary) renderOverviewCharts();
   if (view === "year") loadYear().catch((e) => toast(e.message, true));
+  if (view === "accounts" && typeof loadAccountsView === "function") loadAccountsView();
   if (focus) $("#view-title").focus({ preventScroll: true });
 }
 
@@ -181,6 +201,7 @@ function txRowHTML(t, withDate = false) {
   if (withDate) meta.push(`<span>${esc(dayShort.format(d))}</span>`);
   if (t.note) meta.push(`<span>${esc(t.category_name)}</span>`);
   else if (!withDate) meta.push(`<span>${TYPE_TH[t.type]}</span>`);
+  if (state.accounts.length > 1 && t.account_name && !state.filters.account) meta.push(`<span>${esc(t.account_name)}</span>`);
   if (t.receipt_id) meta.push(`<span class="has-receipt">${icon("clip")}ใบเสร็จ</span>`);
   const cls = ["tx-row"];
   if (t.id === state.editingId) cls.push("selected");
@@ -196,6 +217,24 @@ function txRowHTML(t, withDate = false) {
   </button></li>`;
 }
 
+/** A transfer in the ledger. `delta` is what it does to the account being looked at (0 when showing all). */
+function transferRowHTML(x, delta = 0, withDate = false) {
+  const d = parseISO(x.date);
+  const meta = [];
+  if (withDate) meta.push(`<span>${esc(dayShort.format(d))}</span>`);
+  meta.push(`<span>${esc(x.from_name)} → ${esc(x.to_name)}</span>`);
+  const sign = delta > 0 ? "+" : delta < 0 ? "−" : "";
+  const label = `${d.getDate()} ${monthShort.format(d)} โอน ${x.from_name} ไป ${x.to_name} ${fmt(x.amount)} บาท ${x.note}`;
+  return `<li><button type="button" class="tx-row is-transfer" data-transfer-id="${x.id}" aria-label="${esc(label)} — แก้ไข">
+    <span class="tx-ico">${icon("swap")}</span>
+    <span class="tx-main">
+      <span class="tx-title">${esc(x.note || "โอนระหว่างบัญชี")}</span>
+      <span class="tx-meta">${meta.join('<i class="sep"></i>')}</span>
+    </span>
+    <span class="tx-amt num${delta > 0 ? " in" : ""}">${sign}฿${fmt(x.amount)}</span>
+  </button></li>`;
+}
+
 function renderRecent() {
   const recent = [...state.transactions]
     .sort((a, b) => (a.date === b.date ? b.id - a.id : a.date < b.date ? 1 : -1))
@@ -205,41 +244,60 @@ function renderRecent() {
     : `<li class="empty-line">ยังไม่มีรายการใน${esc(monthName(state.month))}</li>`;
 }
 
+/** Filters that hide part of an account's entries (so a running balance would not add up). */
 function filtersActive() {
   const f = state.filters;
   return Boolean(f.type || f.category || f.q.trim());
 }
 
-function filteredTransactions() {
+/**
+ * The month's entries and transfers that pass the filters, oldest first, each with what it does to the balance
+ * being shown: all accounts together (transfers 0) or the one account picked in the filter.
+ */
+function ledgerItems() {
   const f = state.filters;
   const q = f.q.trim().toLowerCase();
-  return state.transactions
-    .filter((t) => (!f.type || t.type === f.type)
-      && (!f.category || String(t.category_id) === f.category)
-      && (!q || t.note.toLowerCase().includes(q) || t.category_name.toLowerCase().includes(q)))
-    .sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1));
+  const acct = f.account ? Number(f.account) : null;
+  const has = (...texts) => texts.some((x) => String(x || "").toLowerCase().includes(q));
+  const items = [];
+  for (const t of state.transactions) {
+    if ((f.type && t.type !== f.type) || (f.category && String(t.category_id) !== f.category)) continue;
+    if (acct && t.account_id !== acct) continue;
+    if (q && !has(t.note, t.category_name, t.account_name)) continue;
+    items.push({ kind: "tx", date: t.date, id: t.id, delta: t.type === "income" ? t.amount : -t.amount, row: t });
+  }
+  if (!f.type && !f.category) {
+    for (const x of state.transfers) {
+      if (acct && x.from_account_id !== acct && x.to_account_id !== acct) continue;
+      if (q && !has(x.note, x.from_name, x.to_name, "โอน")) continue;
+      const delta = !acct ? 0 : x.to_account_id === acct ? x.amount : -x.amount;
+      items.push({ kind: "transfer", date: x.date, id: x.id, delta, row: x });
+    }
+  }
+  return items.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1)
+    : a.kind !== b.kind ? (a.kind === "tx" ? -1 : 1) : a.id - b.id));
 }
 
 const sumItem = (label, value, cls = "") => `<dl class="sum-item"><dt>${label}</dt><dd class="num ${cls}">${value}</dd></dl>`;
 
 function renderTxList() {
   const filtered = filtersActive();
-  const rows = filteredTransactions(); // oldest first, so the running balance adds up
+  const rows = ledgerItems(); // oldest first, so the running balance adds up
   const { totals, cumulative_balance } = state.summary;
+  const acct = state.filters.account ? (state.summary.accounts || []).find((a) => String(a.id) === state.filters.account) : null;
 
-  const opening = cumulative_balance - totals.balance; // balance brought forward
+  const opening = acct ? acct.opening : cumulative_balance - totals.balance; // balance brought forward
   let running = opening;
-  let sumIn = 0, sumOut = 0;
+  let sumIn = 0, sumOut = 0, moved = 0;
   const groups = [];
-  for (const t of rows) {
-    const isIn = t.type === "income";
-    const delta = isIn ? t.amount : -t.amount;
-    running += delta;
-    if (isIn) sumIn += t.amount; else sumOut += t.amount;
+  for (const item of rows) {
+    running = Math.round((running + item.delta) * 100) / 100;
+    if (item.kind === "transfer") moved += item.delta;
+    else if (item.delta > 0) sumIn += item.delta; else sumOut -= item.delta;
     let g = groups[groups.length - 1];
-    if (!g || g.date !== t.date) { g = { date: t.date, rows: [], net: 0 }; groups.push(g); }
-    g.rows.push(t);
-    g.net += delta;
+    if (!g || g.date !== item.date) { g = { date: item.date, rows: [], net: 0 }; groups.push(g); }
+    g.rows.push(item);
+    g.net += item.delta;
     g.end = running;
   }
 
@@ -247,7 +305,8 @@ function renderTxList() {
     ? sumItem("แสดง", `${rows.length} รายการ`) + sumItem("รายรับ", baht(sumIn, { sign: true }), "in")
       + sumItem("รายจ่าย", baht(-sumOut)) + sumItem("สุทธิ", baht(sumIn - sumOut, { sign: true }), sumIn - sumOut < 0 ? "neg" : "")
     : sumItem("ยอดยกมา", baht(opening), opening < 0 ? "neg" : "") + sumItem("รายรับ", baht(sumIn, { sign: true }), "in")
-      + sumItem("รายจ่าย", baht(-sumOut)) + sumItem("คงเหลือ", baht(running), running < 0 ? "neg" : "");
+      + sumItem("รายจ่าย", baht(-sumOut)) + (moved ? sumItem("โอนเข้า/ออก", baht(moved, { sign: true }), moved < 0 ? "neg" : "") : "")
+      + sumItem("คงเหลือ", baht(running), running < 0 ? "neg" : "");
 
   const groupsEl = $("#tx-groups");
   const empty = $("#tx-empty");
@@ -274,7 +333,8 @@ function renderTxList() {
       : `<span class="day-bal">คงเหลือ <b class="num${g.end < 0 ? " neg" : ""}">${baht(g.end)}</b></span>`;
     return `<section class="tx-group">
       <header class="tx-group-head"><h3>${rel}${esc(dayLong.format(parseISO(g.date)))}</h3>${right}</header>
-      <ul class="tx-list">${[...g.rows].reverse().map((t) => txRowHTML(t)).join("")}</ul>
+      <ul class="tx-list">${[...g.rows].reverse().map((it) => (it.kind === "transfer"
+        ? transferRowHTML(it.row, it.delta) : txRowHTML(it.row))).join("")}</ul>
     </section>`;
   }).join("");
   state.highlightId = null;
@@ -297,8 +357,31 @@ function renderCategoryFilter() {
   state.filters.category = sel.value;
 }
 
+function renderAccountFilter() {
+  const sel = $("#f-account");
+  const current = sel.value;
+  sel.innerHTML = `<option value="">ทุกบัญชี</option>`
+    + state.accounts.map((a) => `<option value="${a.id}">${esc(a.name)}${a.archived ? " (ปิดแล้ว)" : ""}</option>`).join("");
+  sel.value = state.accounts.some((a) => String(a.id) === current) ? current : "";
+  state.filters.account = sel.value;
+  sel.closest(".select-wrap").hidden = state.accounts.length < 2;
+}
+
+/** The account pickers of the entry sheet: open accounts, plus `keep` (closed ones an old entry uses). */
+function renderAccountOptions(keep = []) {
+  const keepIds = [].concat(keep ?? []);
+  const list = state.accounts.filter((a) => !a.archived || keepIds.includes(a.id));
+  const html = list.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("");
+  for (const sel of [form.elements.account, form.elements.to_account]) {
+    const cur = Number(sel.value);
+    sel.innerHTML = html;
+    if (list.some((a) => a.id === cur)) sel.value = String(cur);
+  }
+  if (!list.some((a) => a.id === state.lastAccount)) state.lastAccount = list[0]?.id ?? null;
+}
+
 function clearFilters() {
-  state.filters = { type: "", category: "", q: "" };
+  state.filters = { type: "", category: "", account: state.filters.account, q: "" };
   $('input[name="f-type"][value=""]').checked = true;
   $("#f-category").value = "";
   $("#f-q").value = "";
@@ -307,8 +390,11 @@ function clearFilters() {
 
 $("#main").addEventListener("click", (e) => {
   const row = e.target.closest(".tx-row");
-  if (row) openEntry(Number(row.dataset.id));
+  if (!row) return;
+  if (row.dataset.transferId) openTransfer(Number(row.dataset.transferId));
+  else if (row.dataset.id) openEntry(Number(row.dataset.id));
 });
+$("#f-account").addEventListener("change", (e) => { state.filters.account = e.target.value; renderTxList(); });
 $$('input[name="f-type"]').forEach((r) => r.addEventListener("change", () => { state.filters.type = r.value; renderTxList(); }));
 $("#f-category").addEventListener("change", (e) => { state.filters.category = e.target.value; renderTxList(); });
 $("#f-q").addEventListener("input", (e) => { state.filters.q = e.target.value; renderTxList(); });
@@ -321,6 +407,7 @@ const currentType = () => form.elements.type.value;
 
 function renderChips() {
   const type = currentType();
+  if (type === "transfer") return;
   const cats = state.categories.filter((c) => c.type === type);
   let selected = state.lastCategory[type];
   if (!cats.some((c) => c.id === selected)) selected = cats[0]?.id ?? null;
@@ -336,9 +423,18 @@ function renderChips() {
 
 function updateFormMode() {
   const type = currentType();
+  const isTransfer = type === "transfer";
+  const editing = Boolean(state.editingId || state.editingTransferId);
   form.dataset.type = type;
-  $("#submit-btn").textContent = state.editingId ? "บันทึกการแก้ไข" : `บันทึก${TYPE_TH[type]}`;
-  $("#save-again").hidden = Boolean(state.editingId);
+  $("#submit-btn").textContent = editing ? "บันทึกการแก้ไข" : isTransfer ? "บันทึกการโอน" : `บันทึก${TYPE_TH[type]}`;
+  $("#save-again").hidden = editing;
+  $("#category-field").hidden = isTransfer;
+  $("#to-account-field").hidden = !isTransfer;
+  $("#account-label").textContent = isTransfer ? "จากบัญชี" : "บัญชี";
+  // an entry stays an entry and a transfer stays a transfer while being edited
+  for (const r of form.querySelectorAll('input[name="type"]')) {
+    r.disabled = (state.editingId && r.value === "transfer") || (state.editingTransferId && r.value !== "transfer");
+  }
   updateBudgetHint();
 }
 
@@ -407,11 +503,15 @@ function resetAmountHint() {
 
 function resetForm({ keepDate = true } = {}) {
   state.editingId = null;
+  state.editingTransferId = null;
   $("#entry-title").textContent = "จดรายการ";
   $("#delete-btn").hidden = true;
   $("#edit-receipt-link").hidden = true;
   form.elements.amount.value = "";
   form.elements.note.value = "";
+  renderAccountOptions();
+  if (state.lastAccount) form.elements.account.value = String(state.lastAccount);
+  if (currentType() === "transfer") form.elements.type.value = "expense";
   if (!keepDate || !form.elements.date.value) setDate(0);
   resetAmountHint();
   showFormError("");
@@ -429,6 +529,8 @@ function startEdit(id) {
   form.elements.amount.value = t.amount.toFixed(2);
   form.elements.date.value = t.date;
   form.elements.note.value = t.note;
+  renderAccountOptions(t.account_id);
+  form.elements.account.value = String(t.account_id);
   $("#entry-title").textContent = "แก้ไขรายการ";
   $("#delete-btn").hidden = false;
   const link = $("#edit-receipt-link");
@@ -441,21 +543,73 @@ function startEdit(id) {
   return true;
 }
 
-function openEntry(id = null) {
-  if (id === null) resetForm();
-  else if (!startEdit(id)) return;
+function startEditTransfer(id) {
+  const x = state.transfers.find((t) => t.id === id);
+  if (!x) return false;
+  resetForm();
+  state.editingTransferId = id;
+  form.elements.type.value = "transfer";
+  renderAccountOptions([x.from_account_id, x.to_account_id]); // both, even if one of them is closed now
+  form.elements.account.value = String(x.from_account_id);
+  form.elements.to_account.value = String(x.to_account_id);
+  form.elements.amount.value = x.amount.toFixed(2);
+  form.elements.date.value = x.date;
+  form.elements.note.value = x.note;
+  $("#entry-title").textContent = "แก้ไขการโอน";
+  $("#delete-btn").hidden = false;
+  updateFormMode();
+  return true;
+}
+
+function openEntry(id = null, { type } = {}) {
+  if (id === null) {
+    resetForm();
+    if (type) {
+      form.elements.type.value = type;
+      if (type === "transfer") pickTransferDefaults();
+      renderChips();
+      updateFormMode();
+    }
+  } else if (!startEdit(id)) return;
   if (!entryDialog.open) entryDialog.showModal();
   form.elements.amount.focus();
   if (id !== null) form.elements.amount.select();
+}
+
+function openTransfer(id) {
+  if (!startEditTransfer(id)) return;
+  if (!entryDialog.open) entryDialog.showModal();
+  form.elements.amount.focus();
+  form.elements.amount.select();
+}
+
+/** A new transfer starts from the last account used and goes to a different one. */
+function pickTransferDefaults() {
+  const open = openAccounts();
+  const from = Number(form.elements.account.value);
+  if (Number(form.elements.to_account.value) === from || !form.elements.to_account.value) {
+    const other = open.find((a) => a.id !== from);
+    if (other) form.elements.to_account.value = String(other.id);
+  }
 }
 
 entryDialog.addEventListener("close", () => resetForm());
 $("#entry-close").addEventListener("click", () => entryDialog.close());
 
 form.addEventListener("change", (e) => {
-  if (e.target.name === "type") { renderChips(); updateFormMode(); }
+  if (e.target.name === "type") {
+    if (e.target.value === "transfer") {
+      if (openAccounts().length < 2) toast("เพิ่มบัญชีที่สองก่อน (เมนู “บัญชี”) จึงจะโอนระหว่างบัญชีได้", true);
+      pickTransferDefaults();
+    }
+    renderChips();
+    updateFormMode();
+  }
+  if (e.target.name === "account") {
+    state.lastAccount = Number(e.target.value);
+    if (currentType() === "transfer") pickTransferDefaults();
+  }
 });
-
 form.elements.amount.addEventListener("input", () => {
   const raw = form.elements.amount.value;
   const v = evalAmount(raw);
@@ -493,11 +647,14 @@ $$("[data-days-ago]").forEach((b) => b.addEventListener("click", () => setDate(N
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
-  const editing = state.editingId;
-  const again = !editing && e.submitter?.value === "again";
   const type = currentType();
+  const isTransfer = type === "transfer";
+  const editing = isTransfer ? state.editingTransferId : state.editingId;
+  const again = !editing && e.submitter?.value === "again";
   const amount = evalAmount(form.elements.amount.value);
   const category_id = state.lastCategory[type];
+  const account_id = Number(form.elements.account.value) || null;
+  const to_account_id = Number(form.elements.to_account.value) || null;
   const date = form.elements.date.value;
   if (!(amount > 0)) {
     showFormError("ใส่จำนวนเงินที่มากกว่า 0");
@@ -505,28 +662,38 @@ form.addEventListener("submit", async (e) => {
     form.elements.amount.focus();
     return;
   }
-  if (!category_id) { showFormError("เลือกหมวดหมู่ก่อนบันทึก"); return; }
+  if (!isTransfer && !category_id) { showFormError("เลือกหมวดหมู่ก่อนบันทึก"); return; }
+  if (isTransfer && (!account_id || !to_account_id || account_id === to_account_id)) {
+    showFormError("เลือกบัญชีต้นทางและปลายทางที่ต่างกัน");
+    return;
+  }
   if (!date) { showFormError("เลือกวันที่"); form.elements.date.focus(); return; }
   showFormError("");
 
-  const payload = { type, amount: amount.toFixed(2), category_id, date, note: form.elements.note.value };
+  const note = form.elements.note.value;
+  const payload = isTransfer
+    ? { from_account_id: account_id, to_account_id, amount: amount.toFixed(2), date, note }
+    : { type, amount: amount.toFixed(2), category_id, date, note, account_id };
   const buttons = $$('#tx-form [type="submit"]');
   buttons.forEach((b) => { b.disabled = true; });
   try {
+    const kind = isTransfer ? "transfers" : "transactions";
     const saved = editing
-      ? await rpc("transactions.update", { id: editing, ...payload })
-      : await rpc("transactions.create", payload);
+      ? await rpc(`${kind}.update`, { id: editing, ...payload })
+      : await rpc(`${kind}.create`, payload);
+    state.lastAccount = account_id;
     const otherMonth = saved.date.slice(0, 7) !== state.month;
     toast((editing ? "บันทึกการแก้ไขแล้ว" : `บันทึก${TYPE_TH[type]} ฿${fmt(amount)} แล้ว`)
       + (otherMonth ? ` (อยู่ใน${monthName(saved.date.slice(0, 7))})` : ""));
-    state.highlightId = saved.id;
+    if (!isTransfer) state.highlightId = saved.id;
     if (again) {
       resetForm();
+      if (isTransfer) { form.elements.type.value = "transfer"; pickTransferDefaults(); updateFormMode(); }
       form.elements.amount.focus();
     } else {
       entryDialog.close();
     }
-    await loadMonth();
+    await refreshAfterChange();
   } catch (err) {
     showFormError(err.message);
   } finally {
@@ -535,6 +702,19 @@ form.addEventListener("submit", async (e) => {
 });
 
 $("#delete-btn").addEventListener("click", async () => {
+  if (state.editingTransferId) {
+    const x = state.transfers.find((t) => t.id === state.editingTransferId);
+    if (!x || !confirm(`ลบการโอน ${fmt(x.amount)} บาท จาก ${x.from_name} ไป ${x.to_name} วันที่ ${x.date} ?`)) return;
+    try {
+      await rpc("transfers.delete", { id: x.id });
+      toast("ลบการโอนแล้ว");
+      entryDialog.close();
+      await refreshAfterChange();
+    } catch (err) {
+      toast(err.message, true);
+    }
+    return;
+  }
   const t = state.transactions.find((x) => x.id === state.editingId);
   if (!t) return;
   const extra = t.receipt_id ? "\nรูปใบเสร็จที่แนบไว้จะถูกลบด้วย" : "";
@@ -543,7 +723,7 @@ $("#delete-btn").addEventListener("click", async () => {
     await rpc("transactions.delete", { id: t.id });
     toast("ลบรายการแล้ว");
     entryDialog.close();
-    await loadMonth();
+    await refreshAfterChange();
   } catch (err) {
     toast(err.message, true);
   }
@@ -742,8 +922,11 @@ async function showAccount() {
 document.addEventListener("click", (e) => {
   if (!moreMenu.hidden && !e.target.closest(".menu-wrap")) closeMenu();
   const viewBtn = e.target.closest("[data-view]");
-  if (viewBtn) { setView(viewBtn.dataset.view, { focus: true }); return; }
+  if (viewBtn) { closeMenu(); setView(viewBtn.dataset.view, { focus: true }); return; }
   if (e.target.closest("[data-open-entry]")) { openEntry(); return; }
+  if (e.target.closest("[data-open-transfer]")) { openEntry(null, { type: "transfer" }); return; }
+  const closer = e.target.closest("[data-close]");
+  if (closer) { closer.closest("dialog")?.close(); return; }
   const panel = e.target.closest("[data-open]");
   if (panel) { closeMenu(); openPanel(panel.dataset.open); }
 });
@@ -937,15 +1120,16 @@ $("#import-file").addEventListener("change", async (e) => {
 });
 
 /* ===================== start ===================== */
-(async function init() {
+// runs after every script of the page has loaded (accounts.js adds to this one)
+document.addEventListener("DOMContentLoaded", async function init() {
   setDate(0);
   updateFormMode();
   setView(state.view);
   try {
-    await loadCategories();
+    await Promise.all([loadCategories(), loadAccounts()]);
   } catch (e) {
     toast(e.message, true);
   }
   await loadMonth();
   if (state.openNew) openEntry();
-})();
+});
