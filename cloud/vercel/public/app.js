@@ -159,7 +159,8 @@ function renderTotals() {
   let label = "ยังไม่มีรายการในเดือนนี้";
   if (income > 0) {
     pct = Math.round((expense / income) * 100);
-    label = pct > 100 ? `ใช้จ่ายเกินรายรับ ฿${fmt(expense - income)}` : `ใช้ไป ฿${fmt(expense)} จาก ฿${fmt(income)} (${pct}%)`;
+    // over income, the balance above already says by how much: the meter says how far over, as a share
+    label = `ใช้ไป ฿${fmt(expense)} จาก ฿${fmt(income)} (${pct}%)`;
   } else if (expense > 0) {
     pct = 101;
     label = "ยังไม่มีรายรับในเดือนนี้";
@@ -851,18 +852,34 @@ const barScales = () => ({
   y: { beginAtZero: true, border: { display: false }, grid: { color: cssVar("--color-border") }, ticks: { callback: moneyTick, maxTicksLimit: 5 } },
 });
 
+const BREAKDOWN_TOP = 5; // categories shown before "ดูอีก N หมวด"
+
 function renderBreakdown(el, items) {
   const total = items.reduce((s, x) => s + x.total, 0);
+  el.classList.remove("expanded");
   if (!items.length) { el.innerHTML = `<li class="b-empty">ไม่มีรายการ</li>`; return; }
-  el.innerHTML = items.map((x) => {
+  // fold only when it hides at least two rows: "ดูอีก 1 หมวด" would take as much room as the row itself
+  const fold = items.length > BREAKDOWN_TOP + 1;
+  el.innerHTML = items.map((x, i) => {
     const pct = total ? (x.total / total) * 100 : 0;
-    return `<li style="--c:${esc(x.color)}">
+    return `<li style="--c:${esc(x.color)}"${fold && i >= BREAKDOWN_TOP ? ' class="b-more"' : ""}>
       <span class="b-name"><i></i><span>${esc(x.name)}</span></span>
       <span class="b-val num">${baht(x.total)}<span class="b-pct">${pct.toFixed(0)}%</span></span>
       <span class="b-track"><span style="width:${pct.toFixed(1)}%"></span></span>
     </li>`;
-  }).join("");
+  }).join("") + (fold
+    ? `<li class="b-toggle"><button type="button" class="btn btn-sm btn-ghost" aria-expanded="false" data-more="${items.length - BREAKDOWN_TOP}">ดูอีก ${items.length - BREAKDOWN_TOP} หมวด</button></li>`
+    : "");
 }
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".b-toggle button");
+  if (!btn) return;
+  const list = btn.closest(".bars");
+  const open = list.classList.toggle("expanded");
+  btn.setAttribute("aria-expanded", String(open));
+  btn.textContent = open ? "ย่อรายการ" : `ดูอีก ${btn.dataset.more} หมวด`;
+});
 
 function renderCategoryCard() {
   const items = state.summary.by_category[state.catType];

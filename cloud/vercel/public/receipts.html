@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#F3F5F9" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#EBF0EA" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0D1512" media="(prefers-color-scheme: dark)">
   <title>สแกนใบเสร็จ — สมุดรายรับรายจ่าย</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='8' fill='%232F5BEA'/%3E%3Cpath d='M10 20.5l4-4.5 3 3 5-6.5' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/style.css?v=3.1.0">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='3' width='24' height='26' rx='5' fill='%231B5B52'/%3E%3Cpath d='M10 3v26' stroke='%23fff' stroke-opacity='.45' stroke-width='1.6'/%3E%3Cpath d='M14 11h9M14 16h9M14 21h6' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css?v=3.2.0">
 </head>
 <body class="receipts-page">
   <a class="skip" href="#slips">ข้ามไปที่รายการใบเสร็จ</a>
@@ -33,19 +33,27 @@
         <a class="nav-item" href="/#year">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-chart"/></svg>รายงานทั้งปี
         </a>
+        <a class="nav-item" href="/#accounts">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชีและเป้าหมาย
+        </a>
+        <a class="nav-item" href="/#tax">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-percent"/></svg>ภาษี
+        </a>
         <a class="nav-item" href="/receipts.html" aria-current="page">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-scan"/></svg>สแกนใบเสร็จ
         </a>
       </nav>
       <div class="side-foot">
+        <p class="side-label">บัญชีผู้ใช้</p>
         <a class="nav-item" href="/password.html">
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-wallet"/></svg>เปลี่ยนรหัสผ่าน
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-lock"/></svg>เปลี่ยนรหัสผ่าน
         </a>
-        <button class="nav-item" type="button" data-delete-account>
-          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-trash"/></svg>ลบบัญชี
-        </button>
         <button class="nav-item" type="button" data-logout>
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-logout"/></svg>ออกจากระบบ
+        </button>
+        <hr class="menu-sep">
+        <button class="nav-item nav-danger" type="button" data-delete-account>
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-trash"/></svg>ลบบัญชี
         </button>
       </div>
     </aside>
@@ -175,7 +183,7 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/common.js?v=3.1.0"></script>
-  <script src="/receipts.js?v=3.1.0"></script>
+  <script src="/common.js?v=3.2.0"></script>
+  <script src="/receipts.js?v=3.2.0"></script>
 </body>
 </html>
