@@ -1,5 +1,8 @@
 # DESIGN.md — สมุดรายรับรายจ่าย (v2, "clean fintech")
 
+> The cloud app (`cloud/vercel/public`) moved to the v3 "passbook" design: see `cloud/DESIGN.md`.
+> This file still describes the local app in `app/static`.
+
 Single source of truth for the web UI. Every value in `app/static/style.css` comes from
 the custom properties below — no stray hex codes or magic pixel values in components.
 Change a token here *and* in `:root`, never a component one by one.

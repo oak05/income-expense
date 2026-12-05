@@ -216,7 +216,7 @@ function openGoalDialog(id = null) {
       .map((a) => `<option value="${a.id}">บัญชี ${esc(a.name)} (${baht(a.balance)})</option>`).join("");
   $("#goal-account").value = g?.account_id ? String(g.account_id) : "";
   $("#goal-saved").value = g && !g.account_id && g.saved ? g.saved.toFixed(2) : "";
-  $("#goal-color").value = g?.color || "#2F5BEA";
+  $("#goal-color").value = g?.color || "#1B5B52";
   $("#goal-archived").checked = Boolean(g?.archived);
   $("#goal-archived-wrap").hidden = !g;
   $("#goal-delete").hidden = !g;
