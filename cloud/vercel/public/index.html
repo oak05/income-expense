@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#0B1220" media="(prefers-color-scheme: dark)">
   <title>สมุดรายรับรายจ่าย</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='8' fill='%232F5BEA'/%3E%3Cpath d='M10 20.5l4-4.5 3 3 5-6.5' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="/style.css?v=3.0.0">
+  <link rel="stylesheet" href="/style.css?v=3.1.0">
 </head>
 <body>
   <a class="skip" href="#main">ข้ามไปที่เนื้อหา</a>
@@ -33,6 +33,12 @@
         <button class="nav-item" type="button" data-view="year">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-chart"/></svg>รายงานทั้งปี
         </button>
+        <button class="nav-item" type="button" data-view="accounts">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชีและเป้าหมาย
+        </button>
+        <button class="nav-item" type="button" data-view="tax">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-percent"/></svg>ภาษี
+        </button>
         <a class="nav-item" href="/receipts.html">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-scan"/></svg>สแกนใบเสร็จ
         </a>
@@ -41,6 +47,9 @@
         <p class="side-label">ตั้งค่า</p>
         <button class="nav-item" type="button" data-open="categories">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-tag"/></svg>หมวดหมู่
+        </button>
+        <button class="nav-item" type="button" data-open="recurring">
+          <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-repeat"/></svg>รายการประจำ
         </button>
         <button class="nav-item" type="button" data-open="data">
           <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-database"/></svg>นำเข้า / ส่งออก
@@ -86,6 +95,15 @@
             <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-more"/></svg>
           </button>
           <div class="menu" id="more-menu" hidden>
+            <button class="menu-item" type="button" data-view="accounts">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-bank"/></svg>บัญชีและเป้าหมาย
+            </button>
+            <button class="menu-item" type="button" data-view="tax">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-percent"/></svg>ภาษี
+            </button>
+            <button class="menu-item" type="button" data-open="recurring">
+              <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-repeat"/></svg>รายการประจำ
+            </button>
             <button class="menu-item" type="button" data-open="categories">
               <svg class="icon" aria-hidden="true"><use href="/icons.svg#i-tag"/></svg>หมวดหมู่
             </button>
@@ -114,6 +132,14 @@
 
         <!-- ============ Overview ============ -->
         <section class="view" id="view-overview" aria-label="ภาพรวม">
+          <section class="card due-card" id="due-card" aria-labelledby="due-title" hidden>
+            <header class="card-head">
+              <h2 id="due-title">รายการประจำรอยืนยัน</h2>
+              <button class="btn btn-sm btn-ghost" type="button" data-open="recurring">จัดการ</button>
+            </header>
+            <ul class="due-list" id="due-list"></ul>
+          </section>
+
           <div class="kpis">
             <article class="hero" aria-labelledby="hero-label">
               <p class="hero-label" id="hero-label">คงเหลือเดือนนี้</p>
@@ -216,6 +242,10 @@
                 <span class="sr-only">หมวดหมู่</span>
                 <select id="f-category"><option value="">ทุกหมวดหมู่</option></select>
               </label>
+              <label class="select-wrap">
+                <span class="sr-only">บัญชี</span>
+                <select id="f-account"><option value="">ทุกบัญชี</option></select>
+              </label>
               <button class="btn btn-sm btn-secondary" id="export-month" type="button">
                 <svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#i-download"/></svg>CSV
               </button>
@@ -252,6 +282,126 @@
           <section class="card" aria-labelledby="year-top-title">
             <header class="card-head"><h2 id="year-top-title">หมวดรายจ่ายสูงสุดของปี</h2></header>
             <ol class="bars" id="year-top"></ol>
+          </section>
+        </section>
+
+        <!-- ============ Accounts & goals ============ -->
+        <section class="view" id="view-accounts" aria-label="บัญชีและเป้าหมาย" hidden>
+          <article class="hero hero-compact" aria-labelledby="networth-label">
+            <p class="hero-label" id="networth-label">เงินทั้งหมดทุกบัญชี</p>
+            <p class="hero-value num" id="networth">—</p>
+            <p class="hero-note" id="networth-note">&nbsp;</p>
+          </article>
+
+          <section class="card" aria-labelledby="acct-title">
+            <header class="card-head">
+              <h2 id="acct-title">บัญชี</h2>
+              <div class="card-actions">
+                <button class="btn btn-sm btn-secondary" type="button" data-open-transfer><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-swap"/></svg>โอนเงิน</button>
+                <button class="btn btn-sm btn-ghost" type="button" id="account-add"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-plus"/></svg>เพิ่มบัญชี</button>
+              </div>
+            </header>
+            <ul class="acct-list" id="acct-list"></ul>
+            <details class="acct-closed" id="acct-closed-wrap" hidden>
+              <summary>บัญชีที่ปิดแล้ว</summary>
+              <ul class="acct-list" id="acct-closed"></ul>
+            </details>
+          </section>
+
+          <section class="card" aria-labelledby="goal-title">
+            <header class="card-head">
+              <h2 id="goal-title">เป้าหมายการออม</h2>
+              <button class="btn btn-sm btn-ghost" type="button" id="goal-add"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-plus"/></svg>ตั้งเป้าหมาย</button>
+            </header>
+            <ul class="goal-list" id="goal-list"></ul>
+            <div class="budget-empty" id="goal-empty" hidden>
+              <p>ตั้งเป้า เช่น “เที่ยวญี่ปุ่น ฿30,000 ภายในมิถุนายน” แล้วดูว่าต้องเก็บเดือนละเท่าไร</p>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="rec-mini-title">
+            <header class="card-head">
+              <h2 id="rec-mini-title">รายการประจำ</h2>
+              <button class="btn btn-sm btn-ghost" type="button" data-open="recurring">จัดการ</button>
+            </header>
+            <ul class="tx-list" id="rec-mini"></ul>
+          </section>
+        </section>
+
+        <!-- ============ Tax ============ -->
+        <section class="view" id="view-tax" aria-label="ภาษี" hidden>
+          <div class="tax-bar">
+            <div class="month-switch" role="group" aria-label="เลือกปีภาษี">
+              <button class="icon-btn" id="tax-prev" type="button" aria-label="ปีก่อน"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-chevron-left"/></svg></button>
+              <span class="month-label" id="tax-year-text">—</span>
+              <button class="icon-btn" id="tax-next" type="button" aria-label="ปีถัดไป"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-chevron-right"/></svg></button>
+            </div>
+            <label class="switch" id="tax-project-wrap"><input type="checkbox" role="switch" id="tax-project"><span class="switch-track" aria-hidden="true"></span>ประมาณทั้งปีจากที่จดไว้</label>
+            <button class="btn btn-sm btn-secondary" type="button" id="tax-print"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-download"/></svg>พิมพ์ / PDF</button>
+          </div>
+          <p class="banner banner-warn" id="tax-rules-note" hidden></p>
+
+          <article class="hero tax-hero" aria-labelledby="tax-hero-label">
+            <p class="hero-label" id="tax-hero-label">—</p>
+            <p class="hero-value num" id="tax-hero-value">—</p>
+            <p class="hero-note" id="tax-hero-note">&nbsp;</p>
+            <dl class="tax-hero-grid">
+              <div><dt>ภาษีทั้งปี</dt><dd class="num" id="tax-total">—</dd></div>
+              <div><dt>ถูกหัก ณ ที่จ่ายแล้ว</dt><dd class="num" id="tax-wht">—</dd></div>
+              <div><dt>เงินได้สุทธิ</dt><dd class="num" id="tax-net">—</dd></div>
+              <div><dt>อัตราภาษีขั้นสูงสุด</dt><dd class="num" id="tax-rate">—</dd></div>
+            </dl>
+          </article>
+
+          <section class="card" id="tax-tips-card" aria-labelledby="tax-tips-title" hidden>
+            <header class="card-head"><h2 id="tax-tips-title">ลดหย่อนเพิ่มได้อีก</h2><span class="card-meta">ประมาณการ</span></header>
+            <ul class="tax-tips" id="tax-tips"></ul>
+          </section>
+
+          <section class="card" aria-labelledby="tax-income-title">
+            <header class="card-head">
+              <h2 id="tax-income-title">เงินได้</h2>
+              <span class="card-meta">รายรับรวมภาษีที่ถูกหักไว้ · ใส่ตัวเลขจากหนังสือรับรอง (50 ทวิ) แทนได้</span>
+            </header>
+            <div class="table-wrap"><table class="tax-table" id="tax-income"></table></div>
+            <p class="field-hint" id="tax-unclassified" hidden></p>
+          </section>
+
+          <section class="card" aria-labelledby="tax-allow-title">
+            <header class="card-head">
+              <h2 id="tax-allow-title">ค่าลดหย่อน</h2>
+              <span class="card-meta">ติดป้ายภาษีที่หมวดหมู่หรือรายการ · ช่อง “เพิ่ม” สำหรับยอดที่ไม่ได้จดในสมุด เช่น ประกันสังคมที่หักจากเงินเดือน</span>
+            </header>
+            <div class="table-wrap"><table class="tax-table" id="tax-allow"></table></div>
+          </section>
+
+          <section class="card" aria-labelledby="tax-family-title">
+            <header class="card-head"><h2 id="tax-family-title">ครอบครัวและอื่นๆ</h2><span class="card-meta" id="tax-saved-note"></span></header>
+            <form class="tax-family" id="tax-family" autocomplete="off">
+              <label class="switch"><input type="checkbox" role="switch" name="spouse"><span class="switch-track" aria-hidden="true"></span>คู่สมรสไม่มีเงินได้</label>
+              <label class="field"><span class="field-label">บุตร (คน)</span><input class="input num" type="number" min="0" max="20" name="children"></label>
+              <label class="field"><span class="field-label">บุตรคนที่ 2+ เกิดปี 2561 ขึ้นไป (คน)</span><input class="input num" type="number" min="0" max="20" name="children_bonus"></label>
+              <label class="field"><span class="field-label">พ่อแม่ที่อุปการะ อายุ 60+ (คน)</span><input class="input num" type="number" min="0" max="4" name="parents"></label>
+              <label class="field"><span class="field-label">ผู้พิการที่อุปการะ (คน)</span><input class="input num" type="number" min="0" max="20" name="disabled"></label>
+              <label class="field"><span class="field-label">ภาษีที่จ่ายไปแล้วกับ ภ.ง.ด.94</span><input class="input num" inputmode="decimal" name="pnd94_paid" placeholder="0.00"></label>
+              <label class="switch"><input type="checkbox" role="switch" name="include_40_4"><span class="switch-track" aria-hidden="true"></span>รวมดอกเบี้ย/เงินปันผล 40(4) ในการคำนวณ</label>
+            </form>
+          </section>
+
+          <section class="card" aria-labelledby="tax-steps-title">
+            <header class="card-head"><h2 id="tax-steps-title">วิธีคำนวณ</h2></header>
+            <ol class="tax-steps" id="tax-steps"></ol>
+          </section>
+
+          <section class="card" id="tax-94-card" aria-labelledby="tax-94-title" hidden>
+            <header class="card-head"><h2 id="tax-94-title">ภาษีครึ่งปี (ภ.ง.ด.94)</h2><span class="card-meta">ประมาณการ</span></header>
+            <p id="tax-94-text"></p>
+          </section>
+
+          <section class="card" aria-labelledby="tax-dates-title">
+            <header class="card-head"><h2 id="tax-dates-title">กำหนดยื่นแบบและเอกสาร</h2></header>
+            <ul class="tax-dates" id="tax-dates"></ul>
+            <p class="tax-disclaimer">ตัวเลขนี้เป็นการประมาณจากข้อมูลในสมุดและกฎที่ระบบรู้จัก ไม่ใช่คำแนะนำทางภาษี — ตรวจกับหนังสือรับรองและเว็บกรมสรรพากรก่อนยื่นจริง</p>
           </section>
         </section>
       </main>
@@ -294,6 +444,7 @@
         <div class="segmented segmented-type" role="radiogroup" aria-label="ประเภท">
           <label class="out"><input type="radio" name="type" value="expense" checked><span>รายจ่าย</span></label>
           <label class="in"><input type="radio" name="type" value="income"><span>รายรับ</span></label>
+          <label class="tr"><input type="radio" name="type" value="transfer"><span>โอน</span></label>
         </div>
 
         <div class="amount-field">
@@ -306,7 +457,7 @@
           <span class="field-hint" id="amount-hint">พิมพ์ 45+60 ได้ ระบบจะรวมให้</span>
         </div>
 
-        <fieldset class="field">
+        <fieldset class="field" id="category-field">
           <legend class="field-label">หมวดหมู่</legend>
           <div class="chips" id="category-chips" role="radiogroup" aria-label="หมวดหมู่"></div>
           <p class="field-hint budget-hint" id="budget-hint" aria-live="polite" hidden></p>
@@ -321,11 +472,51 @@
           </div>
         </div>
 
+        <div class="account-row">
+          <div class="field">
+            <label class="field-label" for="account" id="account-label">บัญชี</label>
+            <select class="input" id="account" name="account"></select>
+          </div>
+          <div class="field" id="to-account-field" hidden>
+            <label class="field-label" for="to-account">ไปยังบัญชี</label>
+            <select class="input" id="to-account" name="to_account"></select>
+          </div>
+        </div>
+
         <div class="field">
           <label class="field-label" for="note">หมายเหตุ <span class="optional">(ไม่บังคับ)</span></label>
           <input class="input" id="note" name="note" maxlength="500" placeholder="เช่น ข้าวกลางวัน, ค่า BTS" list="note-suggestions">
           <datalist id="note-suggestions"></datalist>
         </div>
+
+        <details class="more-opts" id="more-opts">
+          <summary>ภาษีและการทำซ้ำ <span class="more-opts-sum" id="more-opts-sum"></span></summary>
+          <div class="more-opts-body">
+            <div class="field" id="wht-field">
+              <label class="field-label" for="wht">ภาษีหัก ณ ที่จ่าย <span class="optional">(ถ้ามี)</span></label>
+              <div class="date-row">
+                <input class="input num" id="wht" name="wht" inputmode="decimal" placeholder="0.00" autocomplete="off">
+                <button type="button" class="chip chip-plain" data-wht-rate="3">3%</button>
+                <button type="button" class="chip chip-plain" data-wht-rate="5">5%</button>
+              </div>
+              <span class="field-hint" id="wht-hint">จำนวนเงินด้านบน = เงินที่ได้รับจริงหลังถูกหักภาษี</span>
+            </div>
+            <div class="field" id="tax-code-field">
+              <label class="field-label" for="tax-code" id="tax-code-label">ใช้ลดหย่อนภาษี</label>
+              <select class="input" id="tax-code" name="tax_code"></select>
+            </div>
+            <div class="field" id="repeat-field">
+              <label class="field-label" for="repeat">ทำซ้ำ</label>
+              <select class="input" id="repeat" name="repeat">
+                <option value="">ไม่ทำซ้ำ</option>
+                <option value="monthly">ทุกเดือน</option>
+                <option value="weekly">ทุกสัปดาห์</option>
+                <option value="yearly">ทุกปี</option>
+              </select>
+              <label class="switch" id="repeat-auto-wrap" hidden><input type="checkbox" role="switch" id="repeat-auto" checked><span class="switch-track" aria-hidden="true"></span>บันทึกให้เองเมื่อถึงวัน (ปิด = ถามก่อน)</label>
+            </div>
+          </div>
+        </details>
 
         <p class="form-error" id="form-error" role="alert" hidden></p>
       </div>
@@ -446,11 +637,151 @@
     </form>
   </dialog>
 
+  <!-- ============ Account ============ -->
+  <dialog class="sheet sheet-sm" id="account-dialog" aria-labelledby="account-title">
+    <form id="account-form" autocomplete="off" novalidate>
+      <header class="sheet-head">
+        <h2 id="account-title">เพิ่มบัญชี</h2>
+        <button class="icon-btn" type="button" data-close aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-close"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <div class="field">
+          <label class="field-label" for="acct-name">ชื่อบัญชี</label>
+          <input class="input" id="acct-name" maxlength="50" placeholder="เช่น กสิกร ออมทรัพย์, บัตร KTC, TrueMoney" required>
+        </div>
+        <div class="account-row">
+          <div class="field">
+            <label class="field-label" for="acct-kind">ประเภท</label>
+            <select class="input" id="acct-kind">
+              <option value="cash">เงินสด</option><option value="bank">บัญชีธนาคาร</option><option value="savings">บัญชีเงินออม</option>
+              <option value="credit">บัตรเครดิต</option><option value="ewallet">e-Wallet</option><option value="investment">การลงทุน</option>
+              <option value="other">อื่นๆ</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="acct-color">สี</label>
+            <input class="color-input" type="color" id="acct-color" value="#5B8DB8">
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="acct-opening">ยอดตั้งต้น</label>
+          <input class="input num" id="acct-opening" inputmode="decimal" placeholder="0.00">
+          <span class="field-hint">เงินที่มีอยู่ก่อนเริ่มจด — บัตรเครดิตที่ค้างจ่ายใส่ติดลบ เช่น -2500</span>
+        </div>
+        <label class="switch" id="acct-archived-wrap" hidden><input type="checkbox" role="switch" id="acct-archived"><span class="switch-track" aria-hidden="true"></span>ปิดบัญชีนี้ (ซ่อนจากการจดรายการใหม่)</label>
+        <p class="form-error" id="account-error" role="alert" hidden></p>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn btn-danger" type="button" id="account-delete" hidden><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#i-trash"/></svg>ลบ</button>
+        <button class="btn btn-primary" type="submit">บันทึก</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <dialog class="sheet sheet-sm" id="acct-move-dialog" aria-labelledby="acct-move-title">
+    <form method="dialog" id="acct-move-form">
+      <header class="sheet-head"><h2 id="acct-move-title">ลบบัญชี</h2></header>
+      <div class="sheet-body">
+        <p id="acct-move-text"></p>
+        <div class="field">
+          <label class="field-label" for="acct-move-target">ย้ายรายการไปที่</label>
+          <select class="input" id="acct-move-target"></select>
+        </div>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn btn-secondary" value="cancel">ยกเลิก</button>
+        <button class="btn btn-danger-solid" value="confirm">ย้ายรายการและลบบัญชี</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============ Goal ============ -->
+  <dialog class="sheet sheet-sm" id="goal-dialog" aria-labelledby="goal-dialog-title">
+    <form id="goal-form" autocomplete="off" novalidate>
+      <header class="sheet-head">
+        <h2 id="goal-dialog-title">ตั้งเป้าหมาย</h2>
+        <button class="icon-btn" type="button" data-close aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-close"/></svg></button>
+      </header>
+      <div class="sheet-body">
+        <div class="field">
+          <label class="field-label" for="goal-name">เป้าหมาย</label>
+          <input class="input" id="goal-name" maxlength="80" placeholder="เช่น เที่ยวญี่ปุ่น, เงินสำรองฉุกเฉิน" required>
+        </div>
+        <div class="account-row">
+          <div class="field">
+            <label class="field-label" for="goal-target">จำนวนเงิน</label>
+            <input class="input num" id="goal-target" inputmode="decimal" placeholder="0.00" required>
+          </div>
+          <div class="field">
+            <label class="field-label" for="goal-deadline">ภายในวันที่ <span class="optional">(ไม่บังคับ)</span></label>
+            <input class="input" type="date" id="goal-deadline">
+          </div>
+        </div>
+        <div class="field">
+          <label class="field-label" for="goal-account">นับยอดจาก</label>
+          <select class="input" id="goal-account"></select>
+          <span class="field-hint">เลือกบัญชีเงินออมที่แยกไว้สำหรับเป้านี้ หรือเก็บยอดเองด้วยปุ่ม “เพิ่มเงิน”</span>
+        </div>
+        <div class="field" id="goal-saved-field">
+          <label class="field-label" for="goal-saved">เก็บได้แล้ว</label>
+          <input class="input num" id="goal-saved" inputmode="decimal" placeholder="0.00">
+        </div>
+        <input class="color-input" type="color" id="goal-color" value="#2F5BEA" aria-label="สี">
+        <label class="switch" id="goal-archived-wrap" hidden><input type="checkbox" role="switch" id="goal-archived"><span class="switch-track" aria-hidden="true"></span>สำเร็จแล้ว / เก็บเข้าคลัง</label>
+        <p class="form-error" id="goal-error" role="alert" hidden></p>
+      </div>
+      <footer class="sheet-foot">
+        <button class="btn btn-danger" type="button" id="goal-delete" hidden><svg class="icon icon-sm" aria-hidden="true"><use href="/icons.svg#i-trash"/></svg>ลบ</button>
+        <button class="btn btn-primary" type="submit">บันทึก</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ============ Recurring ============ -->
+  <dialog class="sheet" id="recurring-dialog" aria-labelledby="rec-title">
+    <header class="sheet-head">
+      <h2 id="rec-title">รายการประจำ</h2>
+      <button class="icon-btn" type="button" data-close aria-label="ปิด"><svg class="icon" aria-hidden="true"><use href="/icons.svg#i-close"/></svg></button>
+    </header>
+    <div class="sheet-body">
+      <p class="field-hint">ค่าเช่า เงินเดือน ค่าสมาชิก หรือโอนเข้าบัญชีออมทุกเดือน — แบบ “อัตโนมัติ” จะลงสมุดให้เองเมื่อเปิดแอปในวันที่ถึงกำหนด แบบ “ถามก่อน” จะขึ้นให้ยืนยันในหน้าภาพรวม (แก้ยอดได้ เช่น ค่าไฟ)</p>
+      <ul class="tx-list rec-list" id="rec-list"></ul>
+      <form class="rec-form" id="rec-form" autocomplete="off" novalidate>
+        <h3 class="section-title" id="rec-form-title">เพิ่มรายการประจำ</h3>
+        <div class="rec-grid">
+          <label class="field"><span class="field-label">ประเภท</span>
+            <select class="input" id="rec-type"><option value="expense">รายจ่าย</option><option value="income">รายรับ</option><option value="transfer">โอนระหว่างบัญชี</option></select></label>
+          <label class="field"><span class="field-label">จำนวนเงิน</span><input class="input num" id="rec-amount" inputmode="decimal" placeholder="0.00"></label>
+          <label class="field" id="rec-category-field"><span class="field-label">หมวดหมู่</span><select class="input" id="rec-category"></select></label>
+          <label class="field"><span class="field-label" id="rec-account-label">บัญชี</span><select class="input" id="rec-account"></select></label>
+          <label class="field" id="rec-to-field" hidden><span class="field-label">ไปยังบัญชี</span><select class="input" id="rec-to"></select></label>
+          <label class="field"><span class="field-label">หมายเหตุ</span><input class="input" id="rec-note" maxlength="500" placeholder="เช่น ค่าเช่าห้อง, Netflix"></label>
+          <label class="field"><span class="field-label">ทุก</span>
+            <span class="date-row"><input class="input num rec-every" id="rec-every" type="number" min="1" max="24" value="1" aria-label="ทุกกี่ครั้ง">
+            <select class="input" id="rec-freq"><option value="monthly">เดือน</option><option value="weekly">สัปดาห์</option><option value="yearly">ปี</option></select></span></label>
+          <label class="field"><span class="field-label" id="rec-start-label">ครั้งถัดไป</span><input class="input" type="date" id="rec-start"></label>
+          <label class="field"><span class="field-label">สิ้นสุด <span class="optional">(ไม่บังคับ)</span></span><input class="input" type="date" id="rec-end"></label>
+        </div>
+        <label class="switch"><input type="checkbox" role="switch" id="rec-auto" checked><span class="switch-track" aria-hidden="true"></span>ลงสมุดให้เองเมื่อถึงวัน</label>
+        <p class="form-error" id="rec-error" role="alert" hidden></p>
+        <div class="data-actions">
+          <button class="btn btn-primary" type="submit" id="rec-save">เพิ่ม</button>
+          <button class="btn btn-secondary" type="button" id="rec-cancel" hidden>ยกเลิกการแก้ไข</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="/vendor/chart.umd.min.js"></script>
-  <script src="/common.js?v=3.0.0"></script>
-  <script src="/csv.js?v=3.0.0"></script>
-  <script src="/app.js?v=3.0.0"></script>
+  <script src="/common.js?v=3.1.0"></script>
+  <script src="/csv.js?v=3.1.0"></script>
+  <script src="/tax-rules.js?v=3.1.0"></script>
+  <script src="/tax-calc.js?v=3.1.0"></script>
+  <script src="/app.js?v=3.1.0"></script>
+  <script src="/accounts.js?v=3.1.0"></script>
+  <script src="/recurring.js?v=3.1.0"></script>
+  <script src="/tax.js?v=3.1.0"></script>
 </body>
 </html>

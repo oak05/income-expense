@@ -19,7 +19,7 @@ const thisMonth = () => isoDate(new Date()).slice(0, 7);
 const shiftMonth = (m, delta) => { const d = parseISO(m + "-01"); d.setMonth(d.getMonth() + delta); return isoDate(d).slice(0, 7); };
 const monthName = (m) => monthLong.format(parseISO(m + "-01"));
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const TYPE_TH = { income: "รายรับ", expense: "รายจ่าย" };
+const TYPE_TH = { income: "รายรับ", expense: "รายจ่าย", transfer: "โอน" };
 /** "฿1,234.00", negatives as "−฿1,234.00"; `sign` also prefixes positives with "+". */
 const baht = (n, { sign = false } = {}) => `${n < 0 ? "−" : sign && n > 0 ? "+" : ""}฿${fmt(Math.abs(n))}`;
 /** Inline SVG from the shared sprite (/icons.svg). */

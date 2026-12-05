@@ -535,7 +535,7 @@ dialog.sheet {
   overflow: hidden;
 }
 dialog.sheet[open] { display: flex; flex-direction: column; animation: sheet-up var(--dur-2) var(--ease); }
-dialog.sheet > form:not([method="dialog"]), dialog.sheet > form#cat-delete-form { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
+dialog.sheet > form:not([method="dialog"]), dialog.sheet > form#cat-delete-form, dialog.sheet > form#acct-move-form { display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
 dialog::backdrop { background: var(--color-scrim); animation: fade-in var(--dur-2) var(--ease); }
 .sheet-head {
   position: relative; display: flex; align-items: center; gap: var(--space-2);
@@ -898,4 +898,178 @@ div.slip-thumb { cursor: default; }
 .form-ok {
   padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm);
   background: var(--color-income-soft); color: var(--color-income); font-size: var(--text-sm); font-weight: 500;
+}
+
+/* =====================================================================
+   v3.1: accounts & transfers, recurring entries, duplicate slips, goals, tax
+   ===================================================================== */
+
+/* ---------- accounts & transfers ---------- */
+/* the month switcher belongs to month views only */
+body[data-page="accounts"] .topbar .month-switch, body[data-page="accounts"] #this-month { display: none; }
+body[data-page="accounts"] .topbar .menu-wrap { margin-left: auto; }
+
+/* entry sheet: three types and the account pickers */
+.segmented-type { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.segmented-type .tr input:checked + span { color: var(--color-primary); }
+.segmented input:disabled + span { opacity: .4; cursor: not-allowed; }
+.account-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--space-3); }
+#tx-form[data-type="transfer"] #submit-btn { background: var(--color-primary); }
+dialog .switch { white-space: normal; }
+
+/* ledger: transfers and amounts below zero */
+.tx-row.is-transfer .tx-ico { --c: var(--color-primary); }
+.tx-amt.neg, .hero-value.neg { color: var(--color-expense); }
+.hero .hero-value.neg { color: var(--color-hero-bad); }
+
+/* accounts view */
+.acct-list { list-style: none; margin: 0; padding: 0; }
+.hero-compact { padding: var(--space-4) var(--space-5); }
+.hero-compact .hero-value { font-size: var(--text-2xl); }
+.card-actions { display: flex; gap: var(--space-1); flex-wrap: wrap; }
+.acct-row {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3);
+  width: 100%; min-height: 60px; padding: var(--space-2); border: 0; border-radius: var(--radius-md);
+  background: transparent; text-align: left; cursor: pointer; transition: background-color var(--dur-1) var(--ease);
+}
+.acct-row:hover { background: var(--color-surface-2); }
+.acct-ico {
+  display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--c) 16%, var(--color-surface)); color: color-mix(in srgb, var(--c) 80%, var(--color-text));
+}
+.acct-ico .icon { width: 18px; height: 18px; }
+.acct-closed { margin-top: var(--space-2); }
+.acct-closed summary { cursor: pointer; font-size: var(--text-sm); color: var(--color-text-muted); padding: var(--space-2); }
+.acct-closed .acct-row { opacity: .65; }
+
+/* ---------- recurring entries ---------- */
+/* entry sheet: the folded "more options" */
+.more-opts { border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface-2); }
+.more-opts summary {
+  display: flex; align-items: center; gap: var(--space-2); min-height: var(--hit); padding: 0 var(--space-3);
+  font-size: var(--text-sm); font-weight: 500; color: var(--color-text-muted); cursor: pointer; list-style: none;
+}
+.more-opts summary::-webkit-details-marker { display: none; }
+.more-opts summary::before {
+  content: ""; width: 8px; height: 8px; flex: none; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg); transition: transform var(--dur-1) var(--ease);
+}
+.more-opts[open] summary::before { transform: rotate(45deg); }
+.more-opts-sum { color: var(--color-primary); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.more-opts-body { display: grid; gap: var(--space-3); padding: 0 var(--space-3) var(--space-3); }
+
+/* waiting on the overview, the list in the dialog, upcoming on the accounts view */
+.due-card { border-color: color-mix(in srgb, var(--color-accent) 50%, var(--color-border)); }
+.due-list, .rec-list { list-style: none; margin: 0; padding: 0; }
+.due-row, .rec-row, .rec-mini-row {
+  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+}
+.due-row + .due-row, .rec-row + .rec-row, .rec-mini-row + .rec-mini-row { border-top: 1px solid var(--color-border); }
+.due-row .tx-ico, .rec-row .tx-ico, .rec-mini-row .tx-ico { --c: var(--color-primary); }
+.due-amount .input { width: 9.5em; min-height: 40px; text-align: right; }
+.due-actions, .rec-actions { grid-column: 2 / -1; display: flex; gap: var(--space-1); justify-content: flex-end; flex-wrap: wrap; }
+.rec-row.paused { opacity: .6; }
+.rec-form { display: grid; gap: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--color-border-strong); }
+.rec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); }
+.rec-every { flex: 0 0 4.5em !important; }
+@media (min-width: 768px) {
+  .due-actions, .rec-actions { grid-column: auto; }
+  .due-row, .rec-row { grid-template-columns: 40px minmax(0, 1fr) auto auto; }
+}
+
+/* ---------- receipts: duplicate slips and the paying account ---------- */
+.slip-flag.dup { background: var(--color-expense-soft); color: var(--color-expense); }
+.slip-flag.maybe { background: var(--color-warning-soft); color: var(--color-warning); }
+.tape-account { gap: var(--space-1); }
+
+/* ---------- savings goals ---------- */
+.goal-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+.goal-row { display: grid; gap: var(--space-2); }
+.goal-row.archived { opacity: .6; }
+.goal-top, .goal-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; }
+.goal-name { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 600; min-width: 0; }
+.goal-name .icon { color: var(--c); width: 18px; height: 18px; flex: none; }
+.goal-amt { font-weight: 600; font-size: var(--text-sm); }
+.goal-row .meter { margin: 0; background: var(--color-surface-3); }
+.goal-row .meter-fill { background: var(--c); }
+.goal-foot { font-size: var(--text-sm); color: var(--color-text-muted); }
+.goal-actions { display: flex; gap: var(--space-1); }
+
+/* ---------- tax ---------- */
+body[data-page="tax"] .topbar .month-switch, body[data-page="tax"] #this-month { display: none; }
+body[data-page="tax"] .topbar .menu-wrap { margin-left: auto; }
+.tax-family .switch, .tax-bar .switch { white-space: normal; }
+
+/* categories dialog: the tax code sits on its own line, so the count makes room for the name */
+.cat-row { flex-wrap: wrap; }
+.cat-row .tax-select { flex: 0 1 calc(100% - var(--hit) - var(--space-2)); min-width: 0; min-height: 36px; padding-top: 0; padding-bottom: 0; font-size: var(--text-sm); margin: 0 0 var(--space-1) calc(var(--hit) + var(--space-2)); }
+.cat-row:has(.budget-input) .count { display: none; }
+
+.tax-bar { display: flex; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; }
+.tax-bar .month-switch { margin: 0; }
+.tax-bar .month-label { cursor: default; }
+.tax-bar #tax-print { margin-left: auto; }
+.tax-hero .hero-value.good { color: var(--color-hero-good); }
+.tax-hero-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3);
+  margin: var(--space-4) 0 0; padding-top: var(--space-3); border-top: 1px solid rgb(255 255 255 / .12);
+}
+.tax-hero-grid dt { font-size: var(--text-xs); color: var(--color-hero-muted); }
+.tax-hero-grid dd { margin: 0; font-weight: 600; }
+.tax-tips { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.tax-tips li { display: flex; justify-content: space-between; gap: var(--space-1) var(--space-3); flex-wrap: wrap; font-size: var(--text-sm); padding: var(--space-2) 0; }
+.tax-tips li + li { border-top: 1px solid var(--color-border); }
+.tax-tips b { color: var(--color-income); }
+.table-wrap { overflow-x: auto; margin: 0 calc(-1 * var(--space-2)); }
+.tax-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.tax-table th, .tax-table td { padding: var(--space-2); text-align: left; vertical-align: middle; border-bottom: 1px solid var(--color-border); }
+.tax-table thead th { font-size: var(--text-xs); font-weight: 600; color: var(--color-text-subtle); white-space: nowrap; }
+.tax-table tbody th { font-weight: 500; min-width: 12em; }
+.tax-table .num { text-align: right; white-space: nowrap; }
+.tax-table small { display: block; font-size: var(--text-xs); color: var(--color-text-subtle); font-weight: 400; white-space: normal; }
+.tax-table tr.group th { padding-top: var(--space-4); font-size: var(--text-xs); font-weight: 600; color: var(--color-text-muted); border-bottom-color: var(--color-border-strong); }
+.tax-table tr.zero th, .tax-table tr.zero td.num { color: var(--color-text-subtle); }
+.tax-table .allow-val { font-weight: 600; }
+.tax-table .allow-val.capped { color: var(--color-warning); }
+.tax-table tfoot td { border-bottom: 0; }
+.tax-input { min-height: 36px; width: 9.5em; padding: var(--space-1) var(--space-2); text-align: right; font-size: var(--text-sm); }
+.tax-input.invalid { border-color: var(--color-expense); }
+.tag { display: inline-block; padding: 0 var(--space-2); border-radius: var(--radius-pill); background: var(--color-surface-3); color: var(--color-text-muted); font-size: var(--text-xs); font-weight: 500; white-space: nowrap; }
+.muted { color: var(--color-text-subtle); }
+.add-income { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; color: var(--color-text-muted); }
+.add-income .input { width: auto; min-height: 36px; font-size: var(--text-sm); }
+.tax-family { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-3); align-items: end; }
+.tax-steps { list-style: none; margin: 0; padding: 0; font-size: var(--text-sm); }
+.tax-steps li { display: flex; justify-content: space-between; gap: var(--space-3); padding: var(--space-1) 0; }
+.tax-steps li.sub { padding-left: var(--space-4); color: var(--color-text-subtle); font-size: var(--text-xs); }
+.tax-steps li.strong { font-weight: 600; border-top: 1px solid var(--color-border); padding-top: var(--space-2); }
+.tax-dates { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-2); font-size: var(--text-sm); }
+.tax-disclaimer { margin-top: var(--space-3); font-size: var(--text-xs); color: var(--color-text-subtle); }
+
+@media (max-width: 639px) {
+  /* tax tables become one block per row, each value with its own label */
+  .table-wrap { margin: 0; overflow: visible; }
+  .tax-table thead { display: none; }
+  .tax-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
+  .tax-table th, .tax-table td { padding: 0; border: 0; min-width: 0; }
+  .tax-table tbody th { grid-column: 1 / -1; min-width: 0; }
+  .tax-table td.empty { display: none; }
+  .tax-table td.num { text-align: left; white-space: normal; }
+  .tax-table td[data-label]::before { content: attr(data-label); display: block; font-size: var(--text-xs); color: var(--color-text-subtle); font-weight: 400; }
+  .tax-table tr.group { display: block; padding-bottom: 0; border-bottom: 0; }
+  .tax-table tfoot tr { display: block; }
+  .tax-input { width: 100%; }
+}
+@media (min-width: 768px) {
+  .tax-hero-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media print {
+  .sidebar, .topbar, .tabbar, .tax-bar, .toast, #tax-tips-card, .tax-input, .add-income, .skip { display: none !important; }
+  .view:not(#view-tax) { display: none !important; }
+  body, .card { background: #fff !important; color: #000 !important; box-shadow: none !important; }
+  .hero { background: #fff !important; color: #000 !important; border: 1px solid #999; }
+  .hero-label, .hero-note, .tax-hero-grid dt { color: #333 !important; }
+  .content { padding: 0 !important; }
 }

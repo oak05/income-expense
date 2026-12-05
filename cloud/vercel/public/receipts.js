@@ -6,6 +6,7 @@ const MAX_SOURCE_BYTES = 40 * 1024 * 1024;
 const PDF_ICON = `<span class="pdf-icon">${icon("file")}<b>PDF</b></span>`;
 const rs = {
   categories: [],
+  accounts: [],
   slips: [], // {key, status: uploading|ready|error, name, file, localUrl, isPdf, data, error}
   queue: [],
   active: 0,
@@ -17,8 +18,12 @@ const rs = {
 /* ---------------- loading ---------------- */
 async function init() {
   try {
-    const [cats, pending] = await Promise.all([rpc("categories.list"), rpc("receipts.list", { status: "pending" })]);
+    const [cats, pending, accounts] = await Promise.all([rpc("categories.list"), rpc("receipts.list", { status: "pending" }),
+      rpc("accounts.list")]);
     rs.categories = cats.filter((c) => c.type === "expense");
+    rs.accounts = accounts.filter((a) => !a.archived);
+    $("#rc-account").innerHTML = rs.accounts.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("");
+    $("#rc-account-wrap").hidden = rs.accounts.length < 2;
     rs.slips = pending.map((r) => ({ key: "r" + r.id, status: "ready", data: withUrls(r) }));
   } catch (e) {
     toast(e.message, true);
@@ -98,10 +103,73 @@ function toBase64(blob) {
   });
 }
 
+/* ---------------- slip QR code ---------------- */
+let jsQrLoading = null;
+/** jsQR (vendor/jsQR.js, Apache-2.0) is only fetched the first time a picture has to be searched for a QR code. */
+function loadJsQr() {
+  if (window.jsQR) return Promise.resolve(window.jsQR);
+  jsQrLoading ||= new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "/vendor/jsQR.js";
+    s.onload = () => resolve(window.jsQR);
+    s.onerror = () => { jsQrLoading = null; reject(new Error("jsQR")); };
+    document.head.append(s);
+  });
+  return jsQrLoading;
+}
+
+/**
+ * The text of a QR code in the picture, or "" — a Thai bank slip carries one with its transaction reference, which
+ * lets the server spot a slip that was already saved. Uses the browser's own detector where there is one.
+ * Tries the whole picture, then its lower half enlarged (the slip QR is small and sits near the bottom).
+ */
+async function readQr(file) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    return "";
+  }
+  const views = [
+    { sx: 0, sy: 0, sw: bitmap.width, sh: bitmap.height, max: 1600 },
+    { sx: 0, sy: Math.floor(bitmap.height / 2), sw: bitmap.width, sh: Math.ceil(bitmap.height / 2), max: 1600 },
+  ];
+  for (const v of views) {
+    const scale = Math.min(2, v.max / Math.max(v.sw, v.sh));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(v.sw * scale));
+    canvas.height = Math.max(1, Math.round(v.sh * scale));
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, v.sx, v.sy, v.sw, v.sh, 0, 0, canvas.width, canvas.height);
+    if ("BarcodeDetector" in window && !readQr.noDetector) {
+      try {
+        const found = await new window.BarcodeDetector({ formats: ["qr_code"] }).detect(canvas);
+        const slipLike = found.map((f) => f.rawValue).find((t) => /^00\d{2}/.test(t)) || found[0]?.rawValue;
+        if (slipLike) return slipLike;
+        continue;
+      } catch {
+        readQr.noDetector = true; // e.g. no QR support on this device: use jsQR from now on
+      }
+    }
+    try {
+      const jsQR = await loadJsQr();
+      const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = jsQR(img.data, img.width, img.height, { inversionAttempts: "dontInvert" });
+      if (code?.data) return code.data;
+    } catch {
+      return ""; // no detector and no jsQR: the printed reference (read by OCR) still works
+    }
+  }
+  return "";
+}
+
 async function upload(slip) {
   try {
+    const qr = slip.isPdf ? "" : await readQr(slip.file);
     const blob = slip.isPdf ? slip.file : await shrinkImage(slip.file);
-    const data = await rpc("receipts.upload", { name: slip.name, data: await toBase64(blob) });
+    const data = await rpc("receipts.upload", { name: slip.name, data: await toBase64(blob), ...(qr ? { qr } : {}) });
     // show the picture we already have instead of fetching it back from Drive
     slip.data = withUrls(data, slip.isPdf ? null : URL.createObjectURL(blob));
     slip.status = "ready";
@@ -142,6 +210,7 @@ function slipHTML(slip) {
   const d = slip.data;
   const cands = d.candidates.filter((v) => v !== d.amount).slice(0, 5);
   const label = d.merchant || d.original_name || "ใบเสร็จ";
+  const dup = duplicateNote(d.duplicate);
   return `<li class="slip${d.included ? "" : " excluded"}" data-key="${slip.key}">
     <button type="button" class="slip-thumb" data-act="view" aria-label="${d.is_pdf ? "เปิดไฟล์ PDF" : "ดูรูปใบเสร็จ"} ${esc(label)}">
       ${d.image_url ? `<img src="${esc(d.image_url)}" alt="" loading="lazy">` : PDF_ICON}
@@ -160,12 +229,24 @@ function slipHTML(slip) {
         <label class="field"><span class="field-label">หมวดหมู่</span>
           <select class="input" data-field="category_id">${categoryOptions(d.category_id)}</select></label>
       </div>
+      ${dup}
       ${cands.length ? `<div class="slip-cands"><span>ยอดอื่นที่พบ</span>${cands.map((v) =>
         `<button type="button" class="chip cand num" data-act="pick" data-v="${v}">฿${fmt(v)}</button>`).join("")}</div>` : ""}
       <div class="slip-foot">
         <button class="btn btn-sm btn-ghost danger-text" type="button" data-act="remove">${icon("trash", "icon-sm")}ลบใบนี้</button>
       </div>
     </div></li>`;
+}
+
+/** Why this receipt may already be in the book. */
+function duplicateNote(dup) {
+  if (!dup) return "";
+  const when = dup.date ? new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", year: "2-digit" }).format(parseISO(dup.date)) : "";
+  if (dup.reason === "slip") {
+    return `<p class="slip-flag dup">${icon("alert", "icon-sm")}สลิปนี้บันทึกไปแล้วเมื่อ ${esc(when)} (฿${fmt(dup.amount)}${dup.note ? ` · ${esc(dup.note)}` : ""}) — ไม่นับรวมยอดให้</p>`;
+  }
+  if (dup.reason === "slip_pending") return `<p class="slip-flag dup">${icon("alert", "icon-sm")}สลิปเดียวกันกับอีกใบที่รอตรวจอยู่ — ไม่นับรวมยอดให้</p>`;
+  return `<p class="slip-flag maybe">${icon("alert", "icon-sm")}อาจซ้ำกับ “${esc(dup.note || "รายการ")}” ฿${fmt(dup.amount)} วันที่ ${esc(when)} ที่มีอยู่แล้ว</p>`;
 }
 
 function renderAll() {
@@ -351,6 +432,7 @@ $("#save-all").addEventListener("click", async () => {
   try {
     items.forEach((s) => cancelSave(s.data.id));
     const res = await rpc("receipts.commit", {
+      account_id: $("#rc-account").value || null,
       items: items.map((s) => ({
         id: s.data.id, amount: s.data.amount.toFixed(2), date: s.data.date,
         category_id: s.data.category_id, merchant: s.data.merchant || "",

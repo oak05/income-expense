@@ -174,7 +174,7 @@ test("B cannot update, delete or move into A's rows", async () => {
 test("categories: create, duplicate, rename, delete with move", async () => {
   const { call, add, cats } = await start();
   const c = await call("categories.create", { name: " กาแฟ ", type: "expense", color: "#112233" });
-  assert.deepEqual({ ...c, id: 0 }, { id: 0, name: "กาแฟ", type: "expense", color: "#112233", sort_order: 15, budget: null, tx_count: 0 });
+  assert.deepEqual({ ...c, id: 0 }, { id: 0, name: "กาแฟ", type: "expense", color: "#112233", sort_order: 15, budget: null, tax_code: null, tx_count: 0 });
   await rejects(call("categories.create", { name: "กาแฟ", type: "expense", color: "#112233" }), 409, /มีหมวดหมู่ "กาแฟ" อยู่แล้ว/);
   await rejects(call("categories.create", { name: "", type: "expense", color: "#112233" }), 422);
   await rejects(call("categories.create", { name: "x", type: "expense", color: "red" }), 422, /สี/);
@@ -337,7 +337,7 @@ test("a receipt draft is stored and comes back in the old shape", async () => {
     id: 0, status: "pending", merchant: "7-Eleven", amount: 125, date: "2026-11-09",
     category_id: cats["expense:อาหารและเครื่องดื่ม"], included: true, transaction_id: null, is_pdf: false,
     original_name: "r.jpg", text_source: "drive-ocr", confidence: "high", candidates: [{ amount: 125, label: "รวม" }],
-    flags: [], error: "", ocr_text: "7-ELEVEN\nรวม 125.00", created_at: "",
+    flags: [], error: "", ocr_text: "7-ELEVEN\nรวม 125.00", created_at: "", slip_ref: null, duplicate: null,
   });
   assert.deepEqual((await call("receipts.list", {})).map((r) => r.id), [d.id]);
   assert.deepEqual(await call("receipts.file", { id: d.id }), { storage_path: `${a}/${fileNo}.jpg`, mime: "image/jpeg", original_name: "r.jpg" });

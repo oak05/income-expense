@@ -71,23 +71,23 @@ test("Windows-874 files from Thai Excel are decoded", () => {
 test("export has a BOM, quotes where needed and cannot smuggle formulas into Excel", () => {
   const csv = toCsv([
     { id: 2, date: "2026-11-10", type: "expense", category_name: "กาแฟ, ชา", amount: 1250, note: '=HYPERLINK("http://x.example","click")' },
-    { id: 1, date: "2026-11-09", type: "income", category_name: "เงินเดือน", amount: 28000.5, note: "-โบนัส" },
+    { id: 1, date: "2026-11-09", type: "income", category_name: "เงินเดือน", amount: 28000.5, note: "-โบนัส", account_name: "บัตร, KTC" },
   ]);
-  assert.ok(csv.startsWith("﻿วันที่,ประเภท,หมวดหมู่,จำนวนเงิน,หมายเหตุ\r\n"));
+  assert.ok(csv.startsWith("﻿วันที่,ประเภท,หมวดหมู่,จำนวนเงิน,หมายเหตุ,บัญชี\r\n"));
   const lines = csv.trim().split("\r\n");
-  assert.equal(lines[1], "2026-11-09,รายรับ,เงินเดือน,28000.50,'-โบนัส");
-  assert.equal(lines[2], '2026-11-10,รายจ่าย,"กาแฟ, ชา",1250.00,"\'=HYPERLINK(""http://x.example"",""click"")"');
+  assert.equal(lines[1], `2026-11-09,รายรับ,เงินเดือน,28000.50,'-โบนัส,"บัตร, KTC"`);
+  assert.equal(lines[2], '2026-11-10,รายจ่าย,"กาแฟ, ชา",1250.00,"\'=HYPERLINK(""http://x.example"",""click"")",');
 });
 
 test("export then import gives back the same rows (including text that was protected)", () => {
   const original = [
-    { id: 1, date: "2026-11-09", type: "income", category_name: "เงินเดือน", amount: 28000.5, note: "-โบนัส" },
-    { id: 2, date: "2026-11-10", type: "expense", category_name: "กาแฟ, ชา", amount: 1250, note: '=1+1 "quoted"\nline 2' },
+    { id: 1, date: "2026-11-09", type: "income", category_name: "เงินเดือน", amount: 28000.5, note: "-โบนัส", account_name: "KBank" },
+    { id: 2, date: "2026-11-10", type: "expense", category_name: "กาแฟ, ชา", amount: 1250, note: '=1+1 "quoted"\nline 2', account_name: "" },
   ];
   const { rows, errors } = csvToRows(decodeCsvBytes(new TextEncoder().encode(toCsv(original)).buffer));
   assert.equal(errors.length, 0);
-  assert.deepEqual(plain(rows).map((r) => [r.date, r.type, r.category, Number(r.amount), r.note]),
-    original.map((t) => [t.date, t.type, t.category_name, t.amount, t.note]));
+  assert.deepEqual(plain(rows).map((r) => [r.date, r.type, r.category, Number(r.amount), r.note, r.account]),
+    original.map((t) => [t.date, t.type, t.category_name, t.amount, t.note, t.account_name]));
 });
 
 test("page helpers behave as in the Docker version", () => {

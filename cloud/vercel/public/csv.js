@@ -1,13 +1,14 @@
 "use strict";
 /* CSV import/export, done in the browser (the Sheet backend only receives clean rows). */
 
-const CSV_HEADERS = ["วันที่", "ประเภท", "หมวดหมู่", "จำนวนเงิน", "หมายเหตุ"];
+const CSV_HEADERS = ["วันที่", "ประเภท", "หมวดหมู่", "จำนวนเงิน", "หมายเหตุ", "บัญชี"];
 const CSV_HEADER_ALIASES = {
   date: ["date", "วันที่"],
   type: ["type", "ประเภท"],
   category: ["category", "หมวดหมู่", "หมวด"],
   amount: ["amount", "จำนวนเงิน", "จำนวน", "ยอดเงิน"],
   note: ["note", "หมายเหตุ", "รายละเอียด", "บันทึก"],
+  account: ["account", "บัญชี", "กระเป๋าเงิน", "wallet"],
 };
 const CSV_TYPE_ALIASES = {
   income: "income", "รายรับ": "income", "รับ": "income",
@@ -95,7 +96,7 @@ function parseCsvAmount(value) {
   return { text: s, negative, zero: Number(s) === 0 };
 }
 
-/** CSV text -> {rows: [{line, date, type, category, amount, note}], errors: ["บรรทัด 5: ..."]} */
+/** CSV text -> {rows: [{line, date, type, category, amount, note, account?}], errors: ["บรรทัด 5: ..."]} */
 function csvToRows(text) {
   const table = parseCsv(text);
   if (!table.length) throw new Error("ไฟล์ว่าง");
@@ -130,11 +131,13 @@ function csvToRows(text) {
         type = amount.negative ? "expense" : "income";
       }
       if (amount.zero) throw new Error("จำนวนเงินต้องมากกว่า 0");
-      rows.push({
+      const item = {
         line, date, type, amount: amount.text,
         category: cell(row, "category").slice(0, 50) || "อื่นๆ",
         note: cell(row, "note").slice(0, 500),
-      });
+      };
+      if ("account" in col) item.account = cell(row, "account").slice(0, 50); // empty = the first open account
+      rows.push(item);
     } catch (e) {
       errors.push(`บรรทัด ${line}: ${e.message}`);
     }
@@ -153,7 +156,8 @@ function toCsv(transactions) {
   const sorted = [...transactions].sort((a, b) => (a.date === b.date ? a.id - b.id : a.date < b.date ? -1 : 1));
   const lines = [CSV_HEADERS.join(",")];
   for (const t of sorted) {
-    lines.push([t.date, CSV_TYPE_TH[t.type], csvCell(t.category_name), Number(t.amount).toFixed(2), csvCell(t.note)].join(","));
+    lines.push([t.date, CSV_TYPE_TH[t.type], csvCell(t.category_name), Number(t.amount).toFixed(2), csvCell(t.note),
+      csvCell(t.account_name || "")].join(","));
   }
   return "﻿" + lines.join("\r\n") + "\r\n";
 }
